@@ -137,9 +137,6 @@ export function ChatbotPopup({
                 Resort Chatbot
               </Text>
             </View>
-            <View style={[sharedStyles.badge, { backgroundColor: "rgba(255,255,255,0.16)" }]}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: "#FFFFFF" }}>Gemini</Text>
-            </View>
             <Pressable
               onPress={() => setOpen(false)}
               hitSlop={10}
