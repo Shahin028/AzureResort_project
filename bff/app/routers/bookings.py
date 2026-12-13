@@ -297,7 +297,7 @@ async def reserve_specific_room(
             description=(
                 f"{room.room_type} Room {room.room_number} "
                 f"({nights} night{'s' if nights > 1 else ''}, "
-                f"{body.guests_count} guest{'s' if body.guests_count > 1 else ''} @ ${effective_nightly / 100:.2f}/night)"
+                f"{body.guests_count} guest{'s' if body.guests_count > 1 else ''} @ ₹{effective_nightly / 100:,.2f}/night)"
             ),
             category="ROOM",
             amount_cents=total_cents,

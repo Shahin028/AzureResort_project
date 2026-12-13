@@ -1370,7 +1370,7 @@ async def mutate_checkout_guest(
             )
         else:
             raise ValueError(
-                f"Outstanding folio balance ${balance_due / 100:.2f} must be paid before checkout"
+                f"Outstanding folio balance ₹{balance_due / 100:,.2f} must be paid before checkout"
             )
 
     booking.checked_out = True

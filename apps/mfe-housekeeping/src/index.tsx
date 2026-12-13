@@ -419,8 +419,11 @@ export function HousekeepingBoardMfe({
                 <Text style={{ fontSize: 11, color: COLORS.muted }}>
                   {rooms.filter((r) => r.status === "OCCUPIED").length} Occupied •{" "}
                   {rooms.filter((r) => r.status !== "OCCUPIED" && r.isBooked).length} Reserved •{" "}
-                  {rooms.filter((r) => Boolean(r.futureBookingDates)).length} Booked Later •{" "}
+                  {rooms.filter((r) => !r.isBooked && (r.status === "DIRTY" || r.status === "CLEANING" || r.status === "PRE_CHECK")).length} Turnover •{" "}
                   {rooms.filter((r) => r.status === "CLEAN" && !r.isBooked).length} Available
+                  {rooms.some((r) => Boolean(r.futureBookingDates))
+                    ? ` • ${rooms.filter((r) => Boolean(r.futureBookingDates)).length} Booked Later`
+                    : ""}
                 </Text>
               </View>
               <Pressable onPress={() => void loadBoards()}>
