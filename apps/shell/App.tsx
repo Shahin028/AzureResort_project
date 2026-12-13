@@ -663,7 +663,7 @@ export default function App() {
                 <TextInput
                   value={phone}
                   onChangeText={setPhone}
-                  placeholder="Phone (+1 / +91 ...)"
+                  placeholder="Phone (+91 98765 43210)"
                   placeholderTextColor={COLORS.muted}
                   style={sharedStyles.input}
                 />
@@ -1245,7 +1245,7 @@ export default function App() {
               <Image source={item.image} style={styles.destinationImg} resizeMode="cover" />
               <View style={styles.priceBadgePill}>
                 <Text style={{ fontSize: 11, fontWeight: "700", color: COLORS.navy }}>
-                  From ${item.pricePerNightUsd} / night
+                  From ₹{item.pricePerNightInr.toLocaleString("en-IN")} / night
                 </Text>
               </View>
             </View>
@@ -1272,7 +1272,7 @@ export default function App() {
           <Text style={sharedStyles.eyebrow}>ABOUT AZURE & OAK HOME STAYS</Text>
           <Text style={sharedStyles.serifDisplay}>Coastal Calm, Modern Hospitality</Text>
           <Text style={sharedStyles.muted}>
-            Perched along North Cove Bay, Azure & Oak Home Stays brings together 20 private residences across four curated coastal tiers — pairing warm oak interiors and private terraces with instant mobile check-in, contactless smart-lock keys, coastal dining, and recreation club access.
+            Perched along Kovalam Cliffside Bay in coastal Kerala, Azure & Oak Home Stays brings together 20 private residences across four curated tiers — pairing warm oak interiors and private terraces with instant mobile check-in, contactless smart-lock keys, coastal dining, and recreation club access.
           </Text>
         </View>
       </View>
@@ -1306,20 +1306,20 @@ export default function App() {
           <View style={sharedStyles.rowBetween}>
             <Text style={sharedStyles.muted}>Address</Text>
             <Text style={{ fontWeight: "600", color: COLORS.navy, textAlign: "right", flex: 1 }}>
-              42 Cliffside Promenade, North Cove Bay, CA 93401
+              42 Cliffside Promenade, Kovalam Bay, Kerala 695527
             </Text>
           </View>
           <View style={sharedStyles.rowBetween}>
             <Text style={sharedStyles.muted}>24/7 Front Desk</Text>
-            <Text style={{ fontWeight: "700", color: COLORS.navy }}>+1 (805) 555-0194</Text>
+            <Text style={{ fontWeight: "700", color: COLORS.navy }}>+91 98470 55194</Text>
           </View>
           <View style={sharedStyles.rowBetween}>
             <Text style={sharedStyles.muted}>Reservations & WhatsApp</Text>
-            <Text style={{ fontWeight: "700", color: COLORS.navy }}>+1 (805) 555-0148</Text>
+            <Text style={{ fontWeight: "700", color: COLORS.navy }}>+91 98470 55148</Text>
           </View>
           <View style={sharedStyles.rowBetween}>
             <Text style={sharedStyles.muted}>Email</Text>
-            <Text style={{ fontWeight: "700", color: COLORS.teal }}>concierge@azureandoak-stays.com</Text>
+            <Text style={{ fontWeight: "700", color: COLORS.teal }}>concierge@azureandoak-stays.in</Text>
           </View>
           <View style={sharedStyles.rowBetween}>
             <Text style={sharedStyles.muted}>Check-In / Checkout</Text>

@@ -130,14 +130,14 @@ def test_guest_capacity_limits_by_room_type():
 
 
 def test_room_rate_varies_by_member_count():
-    # 1 guest pays base rate; each additional guest adds the tier supplement per night
+    # 1 guest pays base rate; each additional guest adds the tier supplement per night (INR paise)
     _, _, eff_std_1, tot_std_1 = calculate_stay_pricing("STANDARD", 2, 1)
     _, _, eff_std_2, tot_std_2 = calculate_stay_pricing("STANDARD", 2, 2)
-    assert eff_std_1 == 25000 and tot_std_1 == 50000
-    assert eff_std_2 == 29000 and tot_std_2 == 58000
+    assert eff_std_1 == 450000 and tot_std_1 == 900000
+    assert eff_std_2 == 530000 and tot_std_2 == 1060000
 
     _, _, eff_villa_1, _ = calculate_stay_pricing("VILLA", 1, 1)
     _, _, eff_villa_4, tot_villa_4 = calculate_stay_pricing("VILLA", 2, 4)
-    assert eff_villa_1 == 62000
-    assert eff_villa_4 == 62000 + 3 * 9000
+    assert eff_villa_1 == 1400000
+    assert eff_villa_4 == 1400000 + 3 * 200000
     assert tot_villa_4 == eff_villa_4 * 2

@@ -16,7 +16,7 @@ import { stayOptionForRoomType } from "../../shared/staysCatalog";
 import { MfeProps } from "../../shared/types";
 
 const DOC_TYPES = ["PASSPORT", "DRIVERS_LICENSE", "NATIONAL_ID"];
-const PAY_METHODS = ["CARD", "UPI", "APPLE_PAY"];
+const PAY_METHODS = ["UPI", "CARD", "CASH"];
 
 interface CheckoutMfeProps extends MfeProps {
   onBookAnotherStay?: () => void;
@@ -33,7 +33,7 @@ function useBillingAndCheckout({
   MfeProps,
   "apiBaseUrl" | "accessToken" | "graphqlRequest" | "stay" | "refreshStay" | "onNotify"
 >) {
-  const [payMethod, setPayMethod] = useState("CARD");
+  const [payMethod, setPayMethod] = useState("UPI");
   const [busy, setBusy] = useState(false);
 
   const handlePayBalance = async () => {
@@ -599,7 +599,7 @@ export function CheckoutMfe({
           <Text style={sharedStyles.eyebrow}>STEP 1 • SETTLE ALL BILLS</Text>
           <Text style={sharedStyles.subheading}>Pay Remaining Balance Before Checkout</Text>
           <Text style={sharedStyles.muted}>
-            Checkout becomes available as soon as your outstanding balance reaches $0.00.
+            Checkout becomes available as soon as your outstanding balance reaches ₹0.00.
           </Text>
           <View style={sharedStyles.rowWrap}>
             {PAY_METHODS.map((pm) => (

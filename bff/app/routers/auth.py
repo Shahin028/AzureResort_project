@@ -174,7 +174,7 @@ async def register_guest(
                 booking_id=booking.id,
                 description=f"Resort room reservation ({room.room_type} #{room.room_number})",
                 category="ROOM",
-                amount_cents=25000,
+                amount_cents=450000,
             )
         )
 

@@ -38,18 +38,19 @@ from app.streaming.producer import publish_event
 router = APIRouter(prefix="/api/bookings", tags=["bookings"])
 logger = logging.getLogger("hotel.bff.bookings")
 
+# Base nightly rates & extra-guest supplements in INR paise (stored in *_cents columns)
 NIGHTLY_RATE_CENTS: dict[str, int] = {
-    "STANDARD": 25000,
-    "DELUXE": 38000,
-    "SUITE": 54000,
-    "VILLA": 62000,
+    "STANDARD": 450000,
+    "DELUXE": 680000,
+    "SUITE": 950000,
+    "VILLA": 1400000,
 }
 
 EXTRA_GUEST_NIGHTLY_CENTS: dict[str, int] = {
-    "STANDARD": 4000,
-    "DELUXE": 5500,
-    "SUITE": 7500,
-    "VILLA": 9000,
+    "STANDARD": 80000,
+    "DELUXE": 110000,
+    "SUITE": 150000,
+    "VILLA": 200000,
 }
 
 MAX_GUESTS_BY_TYPE: dict[str, int] = {
@@ -66,8 +67,8 @@ def calculate_stay_pricing(
     guests_count: int,
 ) -> tuple[int, int, int, int]:
     """Return (base_nightly, extra_per_guest, effective_nightly, total_cents)."""
-    base_nightly = NIGHTLY_RATE_CENTS.get(room_type, 35000)
-    extra_per_guest = EXTRA_GUEST_NIGHTLY_CENTS.get(room_type, 4000)
+    base_nightly = NIGHTLY_RATE_CENTS.get(room_type, 450000)
+    extra_per_guest = EXTRA_GUEST_NIGHTLY_CENTS.get(room_type, 80000)
     extra_guests = max(0, guests_count - 1)
     effective_nightly = base_nightly + extra_guests * extra_per_guest
     return base_nightly, extra_per_guest, effective_nightly, effective_nightly * max(1, nights)

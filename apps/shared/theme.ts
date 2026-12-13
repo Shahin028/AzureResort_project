@@ -168,8 +168,12 @@ export const sharedStyles = StyleSheet.create({
   },
 });
 
-export function formatMoney(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
+export function formatMoney(paise: number): string {
+  const rupees = (paise || 0) / 100;
+  return `₹${rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 export interface RoomStatusTone {

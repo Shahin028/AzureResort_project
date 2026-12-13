@@ -41,37 +41,37 @@ from app.services.security import hash_password  # noqa: E402
 
 
 MENU_SEED = [
-    # BREAKFAST (3)
-    ("Masala Dosa & Sambar", "BREAKFAST", "Crispy rice crepe with spiced potato and coconut chutney.", 1400, ["VEG", "GLUTEN_FREE"]),
-    ("Avocado Poached Eggs", "BREAKFAST", "Sourdough toast, smashed avocado, poached farm eggs.", 1650, ["NUT_FREE"]),
-    ("Tropical Acai Bowl", "BREAKFAST", "Acai blend with banana, berries, and toasted seeds.", 1350, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
+    # BREAKFAST (3) — prices in INR paise
+    ("Masala Dosa & Sambar", "BREAKFAST", "Crispy rice crepe with spiced potato and coconut chutney.", 32000, ["VEG", "GLUTEN_FREE"]),
+    ("Avocado Poached Eggs", "BREAKFAST", "Sourdough toast, smashed avocado, poached farm eggs.", 42000, ["NUT_FREE"]),
+    ("Tropical Acai Bowl", "BREAKFAST", "Acai blend with banana, berries, and toasted seeds.", 35000, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
     # SNACKS (3)
-    ("Truffle Parmesan Fries", "SNACKS", "Hand-cut fries with truffle oil and aged parmesan.", 1100, ["VEG", "NUT_FREE"]),
-    ("Crispy Paneer Bites", "SNACKS", "Spiced cottage cheese cubes with mint yogurt dip.", 1250, ["VEG", "GLUTEN_FREE", "NUT_FREE"]),
-    ("Hummus & Warm Pita", "SNACKS", "Chickpea hummus, olive oil, za'atar pita triangles.", 1050, ["VEGAN", "NUT_FREE"]),
+    ("Truffle Parmesan Fries", "SNACKS", "Hand-cut fries with truffle oil and aged parmesan.", 34000, ["VEG", "NUT_FREE"]),
+    ("Crispy Paneer Bites", "SNACKS", "Spiced cottage cheese cubes with mint yogurt dip.", 36000, ["VEG", "GLUTEN_FREE", "NUT_FREE"]),
+    ("Hummus & Warm Pita", "SNACKS", "Chickpea hummus, olive oil, za'atar pita triangles.", 31000, ["VEGAN", "NUT_FREE"]),
     # BEVERAGES (3)
-    ("Fresh Tender Coconut", "BEVERAGES", "Chilled whole coconut served poolside or in-room.", 650, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
-    ("Iced Matcha Oat Latte", "BEVERAGES", "Ceremonial matcha whisked over creamy oat milk.", 800, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
-    ("Mango Mint Cooler", "BEVERAGES", "Alphonso mango puree with sparkling water and mint.", 750, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
+    ("Fresh Tender Coconut", "BEVERAGES", "Chilled whole coconut served poolside or in-room.", 16000, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
+    ("Iced Matcha Oat Latte", "BEVERAGES", "Ceremonial matcha whisked over creamy oat milk.", 26000, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
+    ("Mango Mint Cooler", "BEVERAGES", "Alphonso mango puree with sparkling water and mint.", 22000, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
     # MAIN_COURSE (3)
-    ("Grilled Herb Salmon", "MAIN_COURSE", "Atlantic salmon with lemon butter and roasted asparagus.", 2800, ["GLUTEN_FREE", "NUT_FREE"]),
-    ("Smoked Butter Chicken & Naan", "MAIN_COURSE", "Tandoori chicken in rich tomato gravy with garlic naan.", 2400, ["NUT_FREE"]),
-    ("Wild Mushroom Risotto", "MAIN_COURSE", "Arborio rice slow-cooked with porcini and thyme.", 2200, ["VEG", "GLUTEN_FREE", "NUT_FREE"]),
+    ("Grilled Herb Salmon", "MAIN_COURSE", "Atlantic salmon with lemon butter and roasted asparagus.", 95000, ["GLUTEN_FREE", "NUT_FREE"]),
+    ("Smoked Butter Chicken & Naan", "MAIN_COURSE", "Tandoori chicken in rich tomato gravy with garlic naan.", 68000, ["NUT_FREE"]),
+    ("Wild Mushroom Risotto", "MAIN_COURSE", "Arborio rice slow-cooked with porcini and thyme.", 62000, ["VEG", "GLUTEN_FREE", "NUT_FREE"]),
     # DESSERTS (3)
-    ("Belgian Chocolate Lava Cake", "DESSERTS", "Warm molten dark chocolate cake with vanilla gelato.", 1200, ["VEG"]),
-    ("Mango Chia Parfait", "DESSERTS", "Layered coconut chia pudding with fresh mango.", 1050, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
-    ("Classic Tiramisu", "DESSERTS", "Espresso-soaked savoiardi with mascarpone cream.", 1150, ["VEG", "NUT_FREE"]),
+    ("Belgian Chocolate Lava Cake", "DESSERTS", "Warm molten dark chocolate cake with vanilla gelato.", 38000, ["VEG"]),
+    ("Mango Chia Parfait", "DESSERTS", "Layered coconut chia pudding with fresh mango.", 29000, ["VEGAN", "GLUTEN_FREE", "NUT_FREE"]),
+    ("Classic Tiramisu", "DESSERTS", "Espresso-soaked savoiardi with mascarpone cream.", 36000, ["VEG", "NUT_FREE"]),
 ]
 
 
 FACILITY_SEED = [
     ("pool", "Infinity Swimming Pool", "AQUATICS", time(6, 0), time(21, 0), 60, 20, 0),
-    ("badminton", "Indoor Badminton Court", "COURTS", time(7, 0), time(22, 0), 60, 4, 500),
-    ("snooker", "Championship Snooker Lounge", "INDOOR", time(10, 0), time(23, 0), 60, 4, 800),
+    ("badminton", "Indoor Badminton Court", "COURTS", time(7, 0), time(22, 0), 60, 4, 25000),
+    ("snooker", "Championship Snooker Lounge", "INDOOR", time(10, 0), time(23, 0), 60, 4, 40000),
     ("table_tennis", "Table Tennis Arena", "INDOOR", time(8, 0), time(22, 0), 60, 4, 0),
     ("game_room", "Arcade & Game Room", "INDOOR", time(10, 0), time(23, 0), 60, 8, 0),
     ("gym", "Oceanview Fitness Studio", "WELLNESS", time(5, 0), time(23, 0), 60, 15, 0),
-    ("spa", "Ayurvedic Serenity Spa", "WELLNESS", time(9, 0), time(21, 0), 60, 2, 4500),
+    ("spa", "Ayurvedic Serenity Spa", "WELLNESS", time(9, 0), time(21, 0), 60, 2, 250000),
 ]
 
 # 5 rooms per category: 101-105 (STANDARD), 201-205 (DELUXE), 301-305 (SUITE), 401-405 (VILLA)
@@ -186,6 +186,36 @@ async def ensure_seed_auth_accounts(db) -> None:
     await db.commit()
 
 
+async def ensure_inr_catalog_and_phones(db) -> None:
+    """Idempotently align seeded menu/facility rates to INR paise and guest phones to +91."""
+    menu_price_by_name = {name: price for name, _, _, price, _ in MENU_SEED}
+    menu_rows = (await db.execute(select(MenuItem))).scalars().all()
+    for mi in menu_rows:
+        target_price = menu_price_by_name.get(mi.name)
+        if target_price and mi.price_cents < 10000:
+            mi.price_cents = target_price
+
+    fac_price_by_slug = {slug: price for slug, _, _, _, _, _, _, price in FACILITY_SEED}
+    fac_rows = (await db.execute(select(Facility))).scalars().all()
+    for fac in fac_rows:
+        target_price = fac_price_by_slug.get(fac.slug)
+        if target_price and fac.price_cents < 10000:
+            fac.price_cents = target_price
+
+    phone_updates = {
+        "liam.chen@example.com": "+91-9820145678",
+        "sofia.patel@example.com": "+91-9845012345",
+    }
+    guest_rows = (
+        await db.execute(select(Guest).where(Guest.email.in_(list(phone_updates.keys()))))
+    ).scalars().all()
+    for g in guest_rows:
+        if not (g.phone or "").startswith("+91"):
+            g.phone = phone_updates[g.email]
+
+    await db.commit()
+
+
 async def _seed_impl() -> None:
     await init_db()
     await init_mongo_indexes()
@@ -201,7 +231,8 @@ async def _seed_impl() -> None:
         if existing_booking:
             await ensure_seed_rooms(db, now)
             await ensure_seed_auth_accounts(db)
-            print("Seed data already present (RESORT-101 found); ensured 20 rooms (5 per type) & AuthAccount logins.")
+            await ensure_inr_catalog_and_phones(db)
+            print("Seed data already present (RESORT-101 found); ensured 20 rooms, INR rates, +91 phones & AuthAccount logins.")
             return
 
         # 1. Rooms (5 per category: 101-105, 201-205, 301-305, 401-405)
@@ -211,8 +242,8 @@ async def _seed_impl() -> None:
         guests_data = [
             ("Aarav Mehta", "aarav.mehta@example.com", "+91-9876543210", "PENDING", "PLATINUM"),
             ("Priya Nair", "priya.nair@example.com", "+91-9811122233", "ID_VERIFIED", "GOLD"),
-            ("Liam Chen", "liam.chen@example.com", "+1-415-555-0192", "ID_VERIFIED", "GOLD"),
-            ("Sofia Patel", "sofia.patel@example.com", "+44-7700-900123", "PENDING", "SILVER"),
+            ("Liam Chen", "liam.chen@example.com", "+91-9820145678", "ID_VERIFIED", "GOLD"),
+            ("Sofia Patel", "sofia.patel@example.com", "+91-9845012345", "PENDING", "SILVER"),
         ]
         guests: list[Guest] = []
         for name, email, phone, id_stat, tier in guests_data:
@@ -251,14 +282,14 @@ async def _seed_impl() -> None:
             booking_map[ref] = b
         await db.flush()
 
-        # Initial room charges in folio
+        # Initial room charges in folio (INR paise)
         for ref, booking in booking_map.items():
             db.add(
                 BillingFolio(
                     booking_id=booking.id,
                     description=f"Resort stay deposit ({ref})",
                     category="ROOM",
-                    amount_cents=25000,
+                    amount_cents=450000,
                 )
             )
 

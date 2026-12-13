@@ -7,7 +7,7 @@ export interface CuratedStayOption {
   location: string;
   eyebrow: string;
   tagline: string;
-  pricePerNightUsd: number;
+  pricePerNightInr: number;
   maxGuests: number;
   guestsLabel: string;
   bedLabel: string;
@@ -32,7 +32,7 @@ export const CURATED_STAYS: CuratedStayOption[] = [
     location: "CLIFFSIDE SANCTUARY • VILLAS 401–405",
     eyebrow: "PRIVATE POOL / OCEAN VIEWS / UP TO 6 GUESTS",
     tagline: "Coastal Infinity Residence",
-    pricePerNightUsd: 620,
+    pricePerNightInr: 14000,
     maxGuests: 6,
     guestsLabel: "Up to 6 Guests",
     bedLabel: "2 King Beds + Lounge",
@@ -54,7 +54,7 @@ export const CURATED_STAYS: CuratedStayOption[] = [
     location: "OCEANFRONT PROMENADE • SUITES 301–305",
     eyebrow: "OCEAN TERRACE / TIMBER CEILING / UP TO 4 GUESTS",
     tagline: "Panoramas & Sunlit Timber",
-    pricePerNightUsd: 540,
+    pricePerNightInr: 9500,
     maxGuests: 4,
     guestsLabel: "Up to 4 Guests",
     bedLabel: "1 King Bed + Sofa Suite",
@@ -76,7 +76,7 @@ export const CURATED_STAYS: CuratedStayOption[] = [
     location: "BAY PAVILION • DELUXE 201–205",
     eyebrow: "VERANDA DAYBED / BAY BREEZE / UP TO 3 GUESTS",
     tagline: "Refined Minimalist Calm",
-    pricePerNightUsd: 380,
+    pricePerNightInr: 6800,
     maxGuests: 3,
     guestsLabel: "Up to 3 Guests",
     bedLabel: "1 Queen Bed + Daybed",
@@ -98,7 +98,7 @@ export const CURATED_STAYS: CuratedStayOption[] = [
     location: "BOTANICAL COURTYARD • ROOMS 101–105",
     eyebrow: "QUIET COURTYARD / OAK INTERIORS / UP TO 2 GUESTS",
     tagline: "Serene Courtyard Retreat",
-    pricePerNightUsd: 250,
+    pricePerNightInr: 4500,
     maxGuests: 2,
     guestsLabel: "Up to 2 Guests",
     bedLabel: "1 Queen Bed",

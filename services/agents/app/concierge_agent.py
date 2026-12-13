@@ -278,7 +278,7 @@ async def handle_concierge_chat(
                 [{"menuItemId": matched["id"], "quantity": 1}],
             )
             reply = (
-                f"Placed your order for 1× {matched['name']} (${order['totalCents'] / 100:.2f}) "
+                f"Placed your order for 1× {matched['name']} (₹{order['totalCents'] / 100:,.2f}) "
                 f"to Room {room_number} and sent it to the kitchen!"
             )
         else:
@@ -290,7 +290,7 @@ async def handle_concierge_chat(
         menu_items, prefs = await tool_get_menu_and_prefs(guest_id)
         picks = filter_menu_by_time_and_prefs(menu_items, prefs)
         if picks:
-            names = ", ".join(f"{p['name']} (${p['priceCents'] / 100:.2f})" for p in picks)
+            names = ", ".join(f"{p['name']} (₹{p['priceCents'] / 100:,.2f})" for p in picks)
             pref_note = ""
             if prefs and (prefs.get("dietaryRestrictions") or prefs.get("allergies")):
                 pref_note = f" tailored to your preferences ({', '.join(prefs.get('dietaryRestrictions', []))})"

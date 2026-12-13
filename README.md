@@ -27,14 +27,14 @@ Full-stack coastal luxury resort platform featuring **separate Guest and Staff O
 
 ---
 
-## Room Tiers, Capacity & Pricing
+## Room Tiers, Capacity & Pricing (INR)
 
 | Tier | Rooms | Floor | Base Nightly Rate | Extra Guest / Night | Max Guests |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **STANDARD** (`STA`) | `101`–`105` | 1 | $250.00 | +$40.00 | 2 |
-| **DELUXE** (`DEL`) | `201`–`205` | 2 | $380.00 | +$55.00 | 3 |
-| **SUITE** (`SUI`) | `301`–`305` | 3 | $540.00 | +$75.00 | 4 |
-| **VILLA** (`VIL`) | `401`–`405` | 4 | $620.00 | +$90.00 | 6 |
+| **STANDARD** (`STA`) | `101`–`105` | 1 | ₹4,500.00 | +₹800.00 | 2 |
+| **DELUXE** (`DEL`) | `201`–`205` | 2 | ₹6,800.00 | +₹1,100.00 | 3 |
+| **SUITE** (`SUI`) | `301`–`305` | 3 | ₹9,500.00 | +₹1,500.00 | 4 |
+| **VILLA** (`VIL`) | `401`–`405` | 4 | ₹14,000.00 | +₹2,000.00 | 6 |
 
 ---
 
