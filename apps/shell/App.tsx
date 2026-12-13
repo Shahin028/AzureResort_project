@@ -136,7 +136,6 @@ export default function App() {
 
   const [showWelcome, setShowWelcome] = useState(true);
   const [welcomeSeconds, setWelcomeSeconds] = useState(5);
-  const [welcomePaused, setWelcomePaused] = useState(false);
   const [authMode, setAuthMode] = useState<"LOGIN" | "SIGNUP">("LOGIN");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -147,14 +146,14 @@ export default function App() {
 
   // Auto-divert unauthenticated visitors from Welcome splash to Sign In after 5s
   useEffect(() => {
-    if (session || !showWelcome || welcomePaused) return;
+    if (session || !showWelcome) return;
     if (welcomeSeconds <= 0) {
       setShowWelcome(false);
       return;
     }
     const timer = setTimeout(() => setWelcomeSeconds((s) => s - 1), 1000);
     return () => clearTimeout(timer);
-  }, [session, showWelcome, welcomePaused, welcomeSeconds]);
+  }, [session, showWelcome, welcomeSeconds]);
 
   // Post-login/signup tab: Explore if no reservation yet, Stay & Key if already booked
   const [activeTab, setActiveTab] = useState<GuestTabKey>(() =>
@@ -629,7 +628,7 @@ export default function App() {
               <View style={styles.welcomeGlassCard}>
                 <Text style={styles.welcomeEyebrow}>WELCOME TO YOUR COASTAL SANCTUARY</Text>
                 <Text style={styles.welcomeTitle}>
-                  Sunlit Oak,{"\n"}Endless Arabian Sea.
+                  Where the Ocean{"\n"}Meets Quiet Luxury.
                 </Text>
                 <Text style={styles.welcomeSubtitle}>
                   Welcome to Azure & Oak Home Stays. Discover 20 private studios, veranda deluxe rooms, oceanfront suites & infinity villas — starting from ₹4,500 / night with instant digital room keys.
@@ -656,18 +655,9 @@ export default function App() {
                 <View style={styles.welcomeDivider} />
 
                 <View style={{ gap: 10 }}>
-                  <View style={sharedStyles.rowBetween}>
-                    <Text style={{ color: "#C8DCEB", fontSize: 12, fontWeight: "600" }}>
-                      {welcomePaused
-                        ? "Paused on Welcome view"
-                        : `Proceeding to Sign In in ${welcomeSeconds}s...`}
-                    </Text>
-                    <Pressable onPress={() => setWelcomePaused((p) => !p)}>
-                      <Text style={{ color: "#7CE0D8", fontSize: 12, fontWeight: "700" }}>
-                        {welcomePaused ? "Resume" : "Stay Here"}
-                      </Text>
-                    </Pressable>
-                  </View>
+                  <Text style={{ color: "#C8DCEB", fontSize: 12, fontWeight: "600" }}>
+                    {`Proceeding to Sign In in ${welcomeSeconds}s...`}
+                  </Text>
                   <View style={styles.welcomeProgressTrack}>
                     <View
                       style={[
@@ -723,7 +713,6 @@ export default function App() {
                   <Pressable
                     onPress={() => {
                       setWelcomeSeconds(5);
-                      setWelcomePaused(true);
                       setShowWelcome(true);
                     }}
                   >
