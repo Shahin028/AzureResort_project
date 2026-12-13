@@ -1,5 +1,6 @@
 """Async PostgreSQL engine, session factory, and schema initialization (local or Supabase)."""
 
+import logging
 from collections.abc import AsyncGenerator
 
 from sqlalchemy import text
@@ -7,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
+
+logger = logging.getLogger("hotel.bff.postgres")
 
 
 def _normalize_db_url(raw_url: str) -> tuple[str, dict]:
@@ -59,5 +62,5 @@ async def init_db() -> None:
         if settings.CDC_MODE == "debezium":
             try:
                 await conn.execute(text("ALTER TABLE rooms REPLICA IDENTITY FULL;"))
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Skipping REPLICA IDENTITY FULL on rooms: %s", exc)

@@ -135,7 +135,6 @@ export default function App() {
   }, [session]);
 
   const [showWelcome, setShowWelcome] = useState(true);
-  const [welcomeSeconds, setWelcomeSeconds] = useState(5);
   const [authMode, setAuthMode] = useState<"LOGIN" | "SIGNUP">("LOGIN");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -143,17 +142,6 @@ export default function App() {
   const [phone, setPhone] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
-
-  // Auto-divert unauthenticated visitors from Welcome splash to Sign In after 5s
-  useEffect(() => {
-    if (session || !showWelcome) return;
-    if (welcomeSeconds <= 0) {
-      setShowWelcome(false);
-      return;
-    }
-    const timer = setTimeout(() => setWelcomeSeconds((s) => s - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [session, showWelcome, welcomeSeconds]);
 
   // Post-login/signup tab: Explore if no reservation yet, Stay & Key if already booked
   const [activeTab, setActiveTab] = useState<GuestTabKey>(() =>
@@ -605,14 +593,17 @@ export default function App() {
     }
   };
 
-  // STEP 0: Unauthenticated Welcome Landing with full-bleed Resort Backdrop -> diverts to Sign In
+  // STEP 0: Unauthenticated Welcome Landing -> tap anywhere on screen to proceed to Sign In
   if (!session && showWelcome) {
-    const progressPct = Math.min(100, Math.max(0, ((5 - welcomeSeconds) / 5) * 100));
+    const goToAuth = (mode: "LOGIN" | "SIGNUP" = "LOGIN") => {
+      setAuthMode(mode);
+      setShowWelcome(false);
+    };
     return (
       <SafeAreaView style={styles.root}>
         <StatusBar style="light" />
         <ImageBackground source={HERO_VILLA_IMAGE} resizeMode="cover" style={styles.welcomeBg}>
-          <View style={styles.welcomeScrim}>
+          <Pressable onPress={() => goToAuth("LOGIN")} style={styles.welcomeScrim}>
             <ScrollView contentContainerStyle={styles.welcomeScroll}>
               <View style={styles.welcomeTopBar}>
                 <View style={styles.welcomeBrandPill}>
@@ -625,7 +616,7 @@ export default function App() {
                 </View>
               </View>
 
-              <View style={styles.welcomeGlassCard}>
+              <Pressable onPress={() => goToAuth("LOGIN")} style={styles.welcomeGlassCard}>
                 <Text style={styles.welcomeEyebrow}>WELCOME TO YOUR COASTAL SANCTUARY</Text>
                 <Text style={styles.welcomeTitle}>
                   Where the Ocean{"\n"}Meets Quiet Luxury.
@@ -654,35 +645,22 @@ export default function App() {
 
                 <View style={styles.welcomeDivider} />
 
-                <View style={{ gap: 10 }}>
-                  <Text style={{ color: "#C8DCEB", fontSize: 12, fontWeight: "600" }}>
-                    {`Proceeding to Sign In in ${welcomeSeconds}s...`}
-                  </Text>
-                  <View style={styles.welcomeProgressTrack}>
-                    <View
-                      style={[
-                        styles.welcomeProgressFill,
-                        { width: `${progressPct}%` },
-                      ]}
-                    />
-                  </View>
-                </View>
+                <Text style={{ color: "#C8DCEB", fontSize: 12, fontWeight: "600" }}>
+                  Tap anywhere on the screen to Sign In
+                </Text>
 
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
                   <Pressable
-                    onPress={() => {
-                      setAuthMode("LOGIN");
-                      setShowWelcome(false);
-                    }}
+                    onPress={() => goToAuth("LOGIN")}
                     style={[sharedStyles.btnTeal, styles.pillRowBtn, { flex: 1, minWidth: 165 }]}
                   >
                     <Text style={sharedStyles.btnTextLight}>Continue to Sign In</Text>
                     <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
                   </Pressable>
                   <Pressable
-                    onPress={() => {
-                      setAuthMode("SIGNUP");
-                      setShowWelcome(false);
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      goToAuth("SIGNUP");
                     }}
                     style={[styles.welcomeOutlineBtn, styles.pillRowBtn, { flex: 1, minWidth: 165 }]}
                   >
@@ -691,9 +669,9 @@ export default function App() {
                     </Text>
                   </Pressable>
                 </View>
-              </View>
+              </Pressable>
             </ScrollView>
-          </View>
+          </Pressable>
         </ImageBackground>
       </SafeAreaView>
     );
@@ -708,19 +686,7 @@ export default function App() {
           <View style={styles.authBackdropScrim}>
             <ScrollView contentContainerStyle={styles.unauthScrollContent}>
               <View style={[sharedStyles.card, { backgroundColor: "rgba(255,255,255,0.96)", gap: 12 }]}>
-                <View style={sharedStyles.rowBetween}>
-                  <Text style={sharedStyles.eyebrow}>AZURE & OAK HOME STAYS • GUEST ACCESS</Text>
-                  <Pressable
-                    onPress={() => {
-                      setWelcomeSeconds(5);
-                      setShowWelcome(true);
-                    }}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: COLORS.teal }}>
-                      ← Welcome
-                    </Text>
-                  </Pressable>
-                </View>
+                <Text style={sharedStyles.eyebrow}>AZURE & OAK HOME STAYS • GUEST ACCESS</Text>
                 <Text style={sharedStyles.serifDisplay}>Welcome Back</Text>
                 <Text style={sharedStyles.muted}>
                   Sign in or create your guest account, then explore stays, choose an available room & dates, verify your ID, and unlock your door live.

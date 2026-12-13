@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import sys
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from typing import Any
 
@@ -77,16 +77,14 @@ async def agents_kafka_loop(stop_event: asyncio.Event) -> None:
             break
         except Exception as exc:
             logger.warning("Agents Kafka retry: %s", exc, extra={"event": "agents_kafka_retry"})
-            try:
+            with suppress(TimeoutError):
                 await asyncio.wait_for(stop_event.wait(), timeout=3.0)
-            except asyncio.TimeoutError:
-                pass
         finally:
             if consumer is not None:
                 try:
                     await consumer.stop()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Ignoring agents consumer stop error: %s", exc)
 
 
 @asynccontextmanager

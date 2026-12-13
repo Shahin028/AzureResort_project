@@ -14,9 +14,17 @@ spec:
       labels:
         app: hotel-agents
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
       containers:
         - name: agents
           image: hotel-resort-app-agents:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - containerPort: 8001
           resources:

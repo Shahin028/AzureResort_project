@@ -6,7 +6,6 @@ and MongoDB preferences + service requests.
 """
 
 import asyncio
-import os
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -19,9 +18,7 @@ if BFF_DIR.exists() and str(BFF_DIR) not in sys.path:
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from sqlalchemy import select  # noqa: E402
-
-from app.db.models import (  # noqa: E402
+from app.db.models import (
     AuthAccount,
     BillingFolio,
     Booking,
@@ -35,10 +32,10 @@ from app.db.models import (  # noqa: E402
     StaffShift,
     Task,
 )
-from app.db.mongo import close_mongo_client, get_mongo_db, init_mongo_indexes  # noqa: E402
-from app.db.postgres import AsyncSessionLocal, init_db  # noqa: E402
-from app.services.security import hash_password  # noqa: E402
-
+from app.db.mongo import close_mongo_client, get_mongo_db, init_mongo_indexes
+from app.db.postgres import AsyncSessionLocal, init_db
+from app.services.security import hash_password
+from sqlalchemy import select
 
 MENU_SEED = [
     # BREAKFAST (3) — prices in INR paise

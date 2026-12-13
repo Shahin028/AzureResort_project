@@ -39,9 +39,9 @@ async def validate_key_guard(booking: Booking) -> tuple[bool, str]:
             if resp.status_code == 200:
                 data = resp.json()
                 return bool(data.get("approved")), str(data.get("reason", "Checked by Key Guard"))
-    except Exception:
+    except Exception as exc:
         # Agents service is optional in Phase P3 and runs standalone in Phase P6
-        pass
+        logger.debug("Key Guard service unreachable; falling back to local check: %s", exc)
 
     if booking.checked_out or booking.status == "CHECKED_OUT":
         return False, "Booking is already checked out"

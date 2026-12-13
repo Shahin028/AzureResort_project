@@ -98,9 +98,10 @@ async def websocket_endpoint(
         principal = resolve_principal(f"Bearer {token}" if token else None)
         if channel.startswith("guest:"):
             ensure_booking_access(principal, channel.split(":", 1)[1])
-        elif channel.startswith("staff:") or channel == "alerts:live":
-            if not principal.is_staff_or_service:
-                raise HTTPException(status_code=403, detail="Staff channel forbidden")
+        elif (
+            channel.startswith("staff:") or channel == "alerts:live"
+        ) and not principal.is_staff_or_service:
+            raise HTTPException(status_code=403, detail="Staff channel forbidden")
     except HTTPException:
         await websocket.close(code=1008)
         return

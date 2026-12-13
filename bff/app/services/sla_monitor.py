@@ -39,7 +39,7 @@ async def refresh_sla_metrics_once() -> None:
         if oldest_req and oldest_req.get("created_at"):
             created_at = oldest_req["created_at"]
             if isinstance(created_at, str):
-                created_at = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+                created_at = datetime.fromisoformat(created_at)
             if created_at.tzinfo is None:
                 created_at = created_at.replace(tzinfo=timezone.utc)
             age_sec = max(0.0, (now - created_at).total_seconds())
@@ -93,5 +93,5 @@ async def sla_monitor_loop(stop_event: asyncio.Event) -> None:
         await refresh_sla_metrics_once()
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=10.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             continue

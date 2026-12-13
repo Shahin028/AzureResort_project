@@ -69,5 +69,5 @@ async def reminder_scheduler_loop(stop_event: asyncio.Event) -> None:
 
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=30.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             continue

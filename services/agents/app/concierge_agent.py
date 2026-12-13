@@ -458,12 +458,15 @@ async def _build_live_resort_context(booking_id: str, guest_id: str) -> str:
         tier_lines.append(
             f"{t['name']} ({t['tier']} Rooms {t['rooms']}, max {t['max_guests']}): [{schedule}]/night"
         )
-    lines = [
+    overview_line = (
         f"RESORT OVERVIEW: {RESORT_ABOUT_INFO['resort_name']} | {RESORT_ABOUT_INFO['address']} | "
         f"Front Desk: {RESORT_ABOUT_INFO['front_desk_phone']} | WhatsApp: {RESORT_ABOUT_INFO['reservations_whatsapp']} | "
         f"Email: {RESORT_ABOUT_INFO['email']} | Check-in: {RESORT_ABOUT_INFO['check_in_time']}, "
         f"Check-out: {RESORT_ABOUT_INFO['check_out_time']} | Payments: UPI, Card, Cash | "
-        f"Digital Key: {RESORT_ABOUT_INFO['digital_key_flow']} | Wi-Fi: {RESORT_ABOUT_INFO['wifi']}",
+        f"Digital Key: {RESORT_ABOUT_INFO['digital_key_flow']} | Wi-Fi: {RESORT_ABOUT_INFO['wifi']}"
+    )
+    lines = [
+        overview_line,
         "ROOM TIERS NIGHTLY RATES BY GUEST COUNT (INR): " + "; ".join(tier_lines),
     ]
 
@@ -765,8 +768,8 @@ async def handle_concierge_chat(
                 {"sender": d.get("sender", "GUEST"), "message": d.get("message", "")}
                 for d in reversed(docs)
             ]
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Chat history lookup skipped: %s", exc)
         await mongo.chat_messages.insert_one(
             {
                 "booking_id": booking_id,

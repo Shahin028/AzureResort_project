@@ -1,6 +1,7 @@
 """Redpanda/Kafka consumers bridging CDC & domain events to Redis invalidation and WebSockets."""
 
 import asyncio
+import contextlib
 import json
 import logging
 import uuid
@@ -205,13 +206,11 @@ async def kafka_consumer_loop(stop_event: asyncio.Event) -> None:
                 "kafka_consumer_retry",
                 f"Kafka consumer error, retrying in 3s: {exc}",
             )
-            try:
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop_event.wait(), timeout=3.0)
-            except asyncio.TimeoutError:
-                pass
         finally:
             if consumer is not None:
                 try:
                     await consumer.stop()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Ignoring consumer stop error: %s", exc)

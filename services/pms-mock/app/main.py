@@ -8,18 +8,30 @@ import json
 import logging
 import os
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from defusedxml import ElementTree as ET
-
 from fastapi import FastAPI, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, generate_latest
 from pydantic import BaseModel
 
-OUTBOX_DIR = Path(os.getenv("PMS_OUTBOX_DIR", "/app/outbox_queue"))
-OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
+
+def _resolve_outbox_dir() -> Path:
+    default_dir = Path(__file__).resolve().parent.parent / "outbox_queue"
+    candidate = Path(os.getenv("PMS_OUTBOX_DIR") or default_dir)
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        return candidate
+    except PermissionError:
+        fallback = Path(tempfile.gettempdir()) / "pms_outbox_queue"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+OUTBOX_DIR = _resolve_outbox_dir()
 
 
 class JsonFormatter(logging.Formatter):

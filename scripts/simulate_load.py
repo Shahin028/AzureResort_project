@@ -8,11 +8,14 @@ Examples (run inside the BFF container):
 
 import argparse
 import asyncio
+import logging
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import httpx
+
+logger = logging.getLogger("hotel.simulate_load")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BFF_DIR = ROOT_DIR / "bff"
@@ -21,12 +24,11 @@ if BFF_DIR.exists() and str(BFF_DIR) not in sys.path:
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from sqlalchemy import select  # noqa: E402
-
-from app.db.models import Facility, FacilitySlot  # noqa: E402
-from app.db.mongo import close_mongo_client, get_mongo_db  # noqa: E402
-from app.db.postgres import AsyncSessionLocal  # noqa: E402
-from app.services.sla_monitor import refresh_sla_metrics_once  # noqa: E402
+from app.db.models import Facility, FacilitySlot
+from app.db.mongo import close_mongo_client, get_mongo_db
+from app.db.postgres import AsyncSessionLocal
+from app.services.sla_monitor import refresh_sla_metrics_once
+from sqlalchemy import select
 
 
 async def wait_for_bff(bff_url: str, retries: int = 10) -> None:
@@ -36,8 +38,8 @@ async def wait_for_bff(bff_url: str, retries: int = 10) -> None:
                 resp = await client.get(f"{bff_url}/health")
                 if resp.status_code == 200:
                     return
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Waiting for BFF health endpoint: %s", exc)
             await asyncio.sleep(1.0)
 
 

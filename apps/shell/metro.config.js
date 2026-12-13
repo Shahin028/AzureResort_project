@@ -13,7 +13,14 @@ config.resolver.nodeModulesPaths = [shellNodeModules];
 config.resolver.extraNodeModules = new Proxy(
   {},
   {
-    get: (_target, name) => path.join(shellNodeModules, String(name)),
+    get: (_target, name) => {
+      const pkg = String(name);
+      if (pkg.includes("..") || path.isAbsolute(pkg)) {
+        throw new Error(`Invalid module name: ${pkg}`);
+      }
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+      return path.join(shellNodeModules, pkg);
+    },
   },
 );
 

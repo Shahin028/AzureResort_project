@@ -43,5 +43,5 @@ async def outbox_poller_loop(stop_event: asyncio.Event) -> None:
 
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=2.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             continue

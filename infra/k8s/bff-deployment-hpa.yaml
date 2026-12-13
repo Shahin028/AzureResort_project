@@ -14,9 +14,17 @@ spec:
       labels:
         app: hotel-bff
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
       containers:
         - name: bff
           image: hotel-resort-app-bff:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - containerPort: 8000
           resources:

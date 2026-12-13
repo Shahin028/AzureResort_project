@@ -208,5 +208,5 @@ async def pms_reconciliation_loop(stop_event: asyncio.Event) -> None:
 
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=60.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             continue

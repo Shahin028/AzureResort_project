@@ -58,7 +58,6 @@ async def publish_event(
     key: str | None = None,
 ) -> bool:
     """Publish a JSON domain event to Redpanda/Kafka."""
-    global _producer
     if _producer is None:
         await start_producer()
     if _producer is None:

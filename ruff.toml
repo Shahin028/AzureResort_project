@@ -1,0 +1,22 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "S", "RUF100"]
+ignore = [
+  "E501",    # Long strings in GraphQL schemas, SQL queries, and Gemini prompts
+  "B008",    # FastAPI Depends() / Query() / File() calls in parameter defaults
+  "UP017",   # Keep explicit datetime.timezone.utc for clarity across 3.10/3.11
+  "S104",    # Services bind 0.0.0.0 inside containers
+  "S105",    # Local dev/default tokens & fallback strings
+  "S106",
+  "S107",
+  "S108",    # Fallback temp directory for PMS outbox in CI
+  "S311",    # Non-cryptographic random jitter/demo codes
+  "S603",    # Subprocess usage if any
+  "S608",    # Parameterized SQL strings
+]
+
+[lint.per-file-ignores]
+"scripts/*" = ["S105", "S106", "E402"]
+"tests/*" = ["S101", "S105", "S106"]
