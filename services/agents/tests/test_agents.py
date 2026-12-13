@@ -62,3 +62,20 @@ def test_concierge_nlp_and_diet_allergy_filtering():
     prefs = {"dietaryRestrictions": ["VEG"], "allergies": ["peanut"]}
     picks = filter_menu_by_time_and_prefs(menu, prefs, hour=19)
     assert [p["name"] for p in picks] == ["Wild Mushroom Risotto"]
+
+
+def test_gemini_config_upgrades_legacy_model_and_resort_info():
+    from app.concierge_agent import RESORT_ABOUT_INFO, _gemini_tool_declarations
+    from app.config import Settings
+
+    cfg = Settings(LLM_MODEL="gemini-2.5-flash")
+    assert cfg.resolved_gemini_model() == "gemini-3.8-flash"
+    assert RESORT_ABOUT_INFO["front_desk_phone"].startswith("+91")
+    tool_names = {t["name"] for t in _gemini_tool_declarations()}
+    assert {
+        "get_resort_overview",
+        "get_room_tiers_and_availability",
+        "get_dining_menu",
+        "get_facilities_and_slots",
+        "get_my_stay_and_bill",
+    }.issubset(tool_names)

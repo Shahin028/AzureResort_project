@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.services.security import (
@@ -18,10 +18,11 @@ router = APIRouter(tags=["agents"])
 
 
 class ConciergeChatBody(BaseModel):
-    booking_id: str
-    guest_id: str
-    room_number: str
+    booking_id: str = ""
+    guest_id: str = ""
+    room_number: str = ""
     message: str
+    history: list[dict[str, str]] = Field(default_factory=list)
 
 
 @router.post("/api/concierge/chat")
@@ -29,12 +30,16 @@ async def proxy_concierge_chat(
     body: ConciergeChatBody,
     principal: Principal = Depends(require_auth),
 ) -> dict[str, Any]:
-    ensure_booking_access(principal, body.booking_id)
+    if body.booking_id:
+        ensure_booking_access(principal, body.booking_id)
+    payload = body.model_dump()
+    if not payload.get("guest_id") and principal.guest_id:
+        payload["guest_id"] = principal.guest_id
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=25.0) as client:
             resp = await client.post(
                 f"{settings.AGENTS_URL}/agents/concierge/chat",
-                json=body.model_dump(),
+                json=payload,
             )
             resp.raise_for_status()
             return resp.json()

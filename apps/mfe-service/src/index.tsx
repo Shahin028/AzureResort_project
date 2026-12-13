@@ -45,7 +45,16 @@ export function ServiceConciergeMfe({
   const [requests, setRequests] = useState<ServiceRequestItem[]>([]);
   const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([]);
   const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const QUICK_PROMPTS = [
+    "Rooms & INR rates",
+    "What food is on the menu?",
+    "Pool, games & spa info",
+    "Hotel address & +91 contact",
+    "Check-in, key & my bill",
+  ];
 
   const loadData = useCallback(async () => {
     if (!stay) return;
@@ -126,14 +135,19 @@ export function ServiceConciergeMfe({
     }
   };
 
-  const sendChat = async () => {
-    if (!stay || !chatInput.trim()) return;
-    const msg = chatInput.trim();
-    setChatInput("");
+  const sendChat = async (overrideMsg?: string) => {
+    const msg = (overrideMsg ?? chatInput).trim();
+    if (!msg || chatBusy) return;
+    if (!overrideMsg) setChatInput("");
+    const historySnapshot = chatMsgs.slice(-8).map((m) => ({
+      sender: m.sender,
+      message: m.message,
+    }));
     setChatMsgs((prev) => [
       ...prev,
       { id: `local-${Date.now()}`, sender: "GUEST", message: msg, createdAt: new Date().toISOString() },
     ]);
+    setChatBusy(true);
     try {
       const res = await fetch(`${apiBaseUrl}/api/concierge/chat`, {
         method: "POST",
@@ -142,10 +156,11 @@ export function ServiceConciergeMfe({
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({
-          booking_id: stay.bookingId,
-          guest_id: stay.guest.id,
-          room_number: stay.room.roomNumber,
+          booking_id: stay?.bookingId || "",
+          guest_id: stay?.guest?.id || "",
+          room_number: stay?.room?.roomNumber || "",
           message: msg,
+          history: historySnapshot,
         }),
       });
       if (res.ok) {
@@ -155,7 +170,7 @@ export function ServiceConciergeMfe({
           {
             id: `agent-${Date.now()}`,
             sender: "CONCIERGE_AGENT",
-            message: data.reply || "Handled by Concierge Agent.",
+            message: data.reply || "Handled by Azure & Oak AI Concierge.",
             createdAt: new Date().toISOString(),
           },
         ]);
@@ -165,7 +180,7 @@ export function ServiceConciergeMfe({
           {
             id: `info-${Date.now()}`,
             sender: "CONCIERGE_AGENT",
-            message: "Concierge assistant is temporarily busy. Use the quick service request buttons above or try again shortly.",
+            message: "Azure & Oak AI Concierge is temporarily busy. Please try again shortly.",
             createdAt: new Date().toISOString(),
           },
         ]);
@@ -176,10 +191,12 @@ export function ServiceConciergeMfe({
         {
           id: `err-${Date.now()}`,
           sender: "CONCIERGE_AGENT",
-          message: "Concierge agent offline; please submit a service request chip above.",
+          message: "Could not reach the concierge chatbot right now; please try again.",
           createdAt: new Date().toISOString(),
         },
       ]);
+    } finally {
+      setChatBusy(false);
     }
   };
 
@@ -194,143 +211,239 @@ export function ServiceConciergeMfe({
       <SectionHeroCard
         image={REPAIR_HERO_IMAGE}
         eyebrow="24-HOUR HOME STAY CONCIERGE"
-        title="Room Care, Towels & Repairs"
-        subtitle="Request fresh linens, AC & maintenance assistance, or late checkout anytime."
+        title="Azure & Oak AI & Room Care"
+        subtitle="Ask anything about rooms, INR tariffs, dining, pool & games, contact info, or request room care."
       />
-      {/* Create Request */}
+
+      {/* Gemini AI Resort Chatbot (available before and during stay) */}
       <View style={sharedStyles.card}>
-        <Text style={sharedStyles.subheading}>Select Request Type</Text>
+        <View style={sharedStyles.rowBetween}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={sharedStyles.eyebrow}>RESORT AI HELP DESK</Text>
+            <Text style={sharedStyles.subheading}>Azure & Oak Chatbot</Text>
+          </View>
+          <View style={[sharedStyles.badge, { backgroundColor: COLORS.tealSoft }]}>
+            <Text style={[sharedStyles.badgeText, { color: COLORS.teal }]}>Gemini AI</Text>
+          </View>
+        </View>
+        <Text style={sharedStyles.muted}>
+          Ask about available rooms, INR tariffs, dining menu, games & spa slots, +91 contact info, digital key, or your bill.
+        </Text>
         <View style={sharedStyles.rowWrap}>
-          {CATEGORIES.map((c) => (
+          {QUICK_PROMPTS.map((qp) => (
             <Pressable
-              key={c.key}
-              onPress={() => setCategory(c.key)}
+              key={qp}
+              disabled={chatBusy}
+              onPress={() => void sendChat(qp)}
               style={[
                 sharedStyles.badge,
                 {
-                  paddingVertical: 7,
-                  paddingHorizontal: 12,
-                  backgroundColor: category === c.key ? COLORS.navy : COLORS.bg,
+                  backgroundColor: COLORS.surfaceSoft,
                   borderWidth: 1,
                   borderColor: COLORS.border,
+                  paddingVertical: 6,
+                  paddingHorizontal: 11,
                 },
               ]}
             >
-              <Text
-                style={[
-                  sharedStyles.badgeText,
-                  { color: category === c.key ? "#FFF" : COLORS.text },
-                ]}
-              >
-                {c.label}
-              </Text>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: COLORS.navy }}>{qp}</Text>
             </Pressable>
           ))}
         </View>
-        <TextInput
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Optional details (e.g. Room AC making noise, need 2 bath towels)..."
-          style={sharedStyles.input}
-        />
-        <Pressable disabled={busy} onPress={() => void submitRequest()} style={sharedStyles.btnPrimary}>
-          <Text style={sharedStyles.btnTextLight}>Submit Request</Text>
-        </Pressable>
-      </View>
 
-      {/* Live Service Requests */}
-      <View style={sharedStyles.card}>
-        <View style={sharedStyles.rowBetween}>
-          <Text style={sharedStyles.subheading}>Live Request Tracker ({requests.length})</Text>
-          <Pressable onPress={() => void loadData()}>
-            <Text style={{ color: COLORS.teal, fontWeight: "700" }}>Refresh</Text>
-          </Pressable>
-        </View>
-        {requests.length === 0 ? (
-          <Text style={sharedStyles.muted}>No active requests for this room.</Text>
-        ) : (
-          requests.map((req) => {
-            const c = statusColors(req.status);
-            return (
-              <View
-                key={req.id}
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  backgroundColor: COLORS.bg,
-                  gap: 6,
-                }}
-              >
-                <View style={sharedStyles.rowBetween}>
-                  <Text style={{ fontWeight: "700", color: COLORS.navy }}>
-                    {req.category} • Room {req.roomNumber}
-                  </Text>
-                  <View style={[sharedStyles.badge, { backgroundColor: c.bg }]}>
-                    <Text style={[sharedStyles.badgeText, { color: c.fg }]}>{req.status}</Text>
-                  </View>
-                </View>
-                <Text style={{ color: COLORS.text, fontSize: 13 }}>{req.description}</Text>
-                {req.assignedStaffName && (
-                  <Text style={sharedStyles.muted}>Assigned: {req.assignedStaffName}</Text>
-                )}
-                {isStaffMode && req.status !== "DONE" && (
-                  <View style={sharedStyles.rowWrap}>
-                    <Pressable
-                      onPress={() => void updateStatus(req.id, "IN_PROGRESS")}
-                      style={sharedStyles.btnOutline}
-                    >
-                      <Text style={sharedStyles.btnTextDark}>In Progress</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => void updateStatus(req.id, "DONE")}
-                      style={sharedStyles.btnTeal}
-                    >
-                      <Text style={sharedStyles.btnTextLight}>Mark Done ✓</Text>
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            );
-          })
-        )}
-      </View>
-
-      {/* AI Concierge Chat */}
-      <View style={sharedStyles.card}>
-        <Text style={sharedStyles.subheading}>Concierge AI Assistant</Text>
-        <Text style={sharedStyles.muted}>
-          Try: &quot;book badminton at 6&quot; or &quot;recommend vegan dinner&quot;
-        </Text>
-        <View style={{ gap: 6 }}>
+        <View style={[sharedStyles.softPanel, { gap: 8 }]}>
+          {chatMsgs.length === 0 && (
+            <View
+              style={{
+                alignSelf: "flex-start",
+                backgroundColor: COLORS.tealSoft,
+                padding: 11,
+                borderRadius: 12,
+                maxWidth: "90%",
+              }}
+            >
+              <Text style={{ color: COLORS.navy, fontSize: 13, lineHeight: 19 }}>
+                Namaste! I&apos;m the Azure & Oak AI Concierge. Ask me anything about our 20 residences (₹4,500–₹14,000/night), live room availability, coastal dining, pool & game slots, Kovalam +91 contact info, or your stay!
+              </Text>
+            </View>
+          )}
           {chatMsgs.map((m) => (
             <View
               key={m.id}
               style={{
                 alignSelf: m.sender === "GUEST" ? "flex-end" : "flex-start",
                 backgroundColor: m.sender === "GUEST" ? COLORS.navy : COLORS.tealSoft,
-                padding: 10,
-                borderRadius: 10,
-                maxWidth: "85%",
+                padding: 11,
+                borderRadius: 12,
+                maxWidth: "88%",
               }}
             >
-              <Text style={{ color: m.sender === "GUEST" ? "#FFF" : COLORS.navy, fontSize: 13 }}>
+              <Text
+                style={{
+                  fontSize: 10,
+                  fontWeight: "700",
+                  color: m.sender === "GUEST" ? "#B8CBE0" : COLORS.teal,
+                  marginBottom: 3,
+                }}
+              >
+                {m.sender === "GUEST" ? "YOU" : "AZURE & OAK AI"}
+              </Text>
+              <Text
+                style={{
+                  color: m.sender === "GUEST" ? "#FFF" : COLORS.navy,
+                  fontSize: 13,
+                  lineHeight: 19,
+                }}
+              >
                 {m.message}
               </Text>
             </View>
           ))}
+          {chatBusy && (
+            <View
+              style={{
+                alignSelf: "flex-start",
+                backgroundColor: COLORS.tealSoft,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 12,
+              }}
+            >
+              <Text style={{ color: COLORS.teal, fontSize: 12, fontWeight: "600" }}>
+                Thinking...
+              </Text>
+            </View>
+          )}
         </View>
+
         <View style={sharedStyles.rowBetween}>
           <TextInput
             value={chatInput}
             onChangeText={setChatInput}
-            placeholder="Ask Concierge..."
+            onSubmitEditing={() => void sendChat()}
+            returnKeyType="send"
+            placeholder="Ask about rooms, food, timings, contact, bill..."
+            placeholderTextColor={COLORS.muted}
             style={[sharedStyles.input, { flex: 1 }]}
           />
-          <Pressable onPress={() => void sendChat()} style={sharedStyles.btnTeal}>
-            <Text style={sharedStyles.btnTextLight}>Send</Text>
+          <Pressable
+            disabled={chatBusy || !chatInput.trim()}
+            onPress={() => void sendChat()}
+            style={[sharedStyles.btnTeal, { opacity: chatBusy || !chatInput.trim() ? 0.55 : 1 }]}
+          >
+            <Text style={sharedStyles.btnTextLight}>{chatBusy ? "..." : "Send"}</Text>
           </Pressable>
         </View>
       </View>
+
+      {stay ? (
+        <>
+          {/* Create Request */}
+          <View style={sharedStyles.card}>
+            <Text style={sharedStyles.subheading}>Request Room Service or Maintenance</Text>
+            <View style={sharedStyles.rowWrap}>
+              {CATEGORIES.map((c) => (
+                <Pressable
+                  key={c.key}
+                  onPress={() => setCategory(c.key)}
+                  style={[
+                    sharedStyles.badge,
+                    {
+                      paddingVertical: 7,
+                      paddingHorizontal: 12,
+                      backgroundColor: category === c.key ? COLORS.navy : COLORS.bg,
+                      borderWidth: 1,
+                      borderColor: COLORS.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      sharedStyles.badgeText,
+                      { color: category === c.key ? "#FFF" : COLORS.text },
+                    ]}
+                  >
+                    {c.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Optional details (e.g. Room AC making noise, need 2 bath towels)..."
+              style={sharedStyles.input}
+            />
+            <Pressable disabled={busy} onPress={() => void submitRequest()} style={sharedStyles.btnPrimary}>
+              <Text style={sharedStyles.btnTextLight}>Submit Request</Text>
+            </Pressable>
+          </View>
+
+          {/* Live Service Requests */}
+          <View style={sharedStyles.card}>
+            <View style={sharedStyles.rowBetween}>
+              <Text style={sharedStyles.subheading}>Live Request Tracker ({requests.length})</Text>
+              <Pressable onPress={() => void loadData()}>
+                <Text style={{ color: COLORS.teal, fontWeight: "700" }}>Refresh</Text>
+              </Pressable>
+            </View>
+            {requests.length === 0 ? (
+              <Text style={sharedStyles.muted}>No active requests for this room.</Text>
+            ) : (
+              requests.map((req) => {
+                const c = statusColors(req.status);
+                return (
+                  <View
+                    key={req.id}
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      backgroundColor: COLORS.bg,
+                      gap: 6,
+                    }}
+                  >
+                    <View style={sharedStyles.rowBetween}>
+                      <Text style={{ fontWeight: "700", color: COLORS.navy }}>
+                        {req.category} • Room {req.roomNumber}
+                      </Text>
+                      <View style={[sharedStyles.badge, { backgroundColor: c.bg }]}>
+                        <Text style={[sharedStyles.badgeText, { color: c.fg }]}>{req.status}</Text>
+                      </View>
+                    </View>
+                    <Text style={{ color: COLORS.text, fontSize: 13 }}>{req.description}</Text>
+                    {req.assignedStaffName && (
+                      <Text style={sharedStyles.muted}>Assigned: {req.assignedStaffName}</Text>
+                    )}
+                    {isStaffMode && req.status !== "DONE" && (
+                      <View style={sharedStyles.rowWrap}>
+                        <Pressable
+                          onPress={() => void updateStatus(req.id, "IN_PROGRESS")}
+                          style={sharedStyles.btnOutline}
+                        >
+                          <Text style={sharedStyles.btnTextDark}>In Progress</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => void updateStatus(req.id, "DONE")}
+                          style={sharedStyles.btnTeal}
+                        >
+                          <Text style={sharedStyles.btnTextLight}>Mark Done ✓</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </View>
+        </>
+      ) : (
+        <View style={sharedStyles.card}>
+          <Text style={sharedStyles.eyebrow}>ROOM CARE & MAINTENANCE</Text>
+          <Text style={sharedStyles.muted}>
+            Once you reserve a room in Explore, you can also dispatch towels, pillows, AC repair, and late checkout requests directly from here.
+          </Text>
+        </View>
+      )}
     </ScrollView>
   );
 }

@@ -1464,22 +1464,7 @@ export default function App() {
             </ScrollView>
           ))}
 
-        {activeTab === "service" &&
-          (session.bookingRef ? (
-            <ServiceConciergeMfe {...mfeProps} />
-          ) : (
-            <ScrollView style={sharedStyles.screen} contentContainerStyle={sharedStyles.content}>
-              <View style={sharedStyles.card}>
-                <Text style={sharedStyles.heading}>Reserve a Room to Access Concierge</Text>
-                <Pressable
-                  onPress={() => setActiveTab("explore")}
-                  style={[sharedStyles.btnPrimary, styles.pillRowBtn]}
-                >
-                  <Text style={sharedStyles.btnTextLight}>Explore Available Rooms</Text>
-                </Pressable>
-              </View>
-            </ScrollView>
-          ))}
+        {activeTab === "service" && <ServiceConciergeMfe {...mfeProps} />}
 
         {activeTab === "amenities" &&
           (session.bookingRef ? (

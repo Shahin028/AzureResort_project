@@ -2,7 +2,7 @@
 
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -101,7 +101,7 @@ async def tool_check_availability(
     data = await bff_graphql(
         """query($d: Date!) {
           facilities(slotDate: $d) {
-            id slug name liveStatus occupancyPct
+            id slug name category capacity priceCents openHour closeHour liveStatus occupancyPct
             slots { id slotDate startTime endTime bookedCount capacity availableSpots }
           }
         }""",
@@ -117,15 +117,21 @@ async def tool_create_booking(
     slot_id: str,
     guest_id: str,
     booking_id: str | None = None,
+    guests_count: int = 1,
 ) -> dict[str, Any]:
     """Tool: Atomically book a facility slot via BFF GraphQL."""
     data = await bff_graphql(
-        """mutation($slotId: UUID!, $guestId: UUID!, $bookingId: UUID) {
-          bookFacilitySlot(slotId: $slotId, guestId: $guestId, bookingId: $bookingId) {
-            id facilitySlug facilityName slotDate startTime endTime status
+        """mutation($slotId: UUID!, $guestId: UUID!, $bookingId: UUID, $guestsCount: Int!) {
+          bookFacilitySlot(slotId: $slotId, guestId: $guestId, bookingId: $bookingId, guestsCount: $guestsCount) {
+            id facilitySlug facilityName slotDate startTime endTime guestsCount status
           }
         }""",
-        {"slotId": slot_id, "guestId": guest_id, "bookingId": booking_id},
+        {
+            "slotId": slot_id,
+            "guestId": guest_id,
+            "bookingId": booking_id or None,
+            "guestsCount": max(1, int(guests_count)),
+        },
     )
     return data["bookFacilitySlot"]
 
@@ -155,15 +161,151 @@ async def tool_place_order(
     return data["placeDiningOrder"]
 
 
-async def tool_get_menu_and_prefs(guest_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+async def tool_get_menu_and_prefs(guest_id: str | None = None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    if guest_id:
+        data = await bff_graphql(
+            """query($gid: UUID!) {
+              menuItems { id name category description priceCents dietaryTags inStock }
+              guestPreferences(guestId: $gid) { dietaryRestrictions allergies notes }
+            }""",
+            {"gid": guest_id},
+        )
+        return data["menuItems"], data.get("guestPreferences")
+
     data = await bff_graphql(
-        """query($gid: UUID!) {
+        """query {
           menuItems { id name category description priceCents dietaryTags inStock }
-          guestPreferences(guestId: $gid) { dietaryRestrictions allergies notes }
-        }""",
-        {"gid": guest_id},
+        }"""
     )
-    return data["menuItems"], data.get("guestPreferences")
+    return data["menuItems"], None
+
+
+async def tool_get_room_inventory_and_rates(
+    check_in_date: str | None = None,
+    check_out_date: str | None = None,
+    guests_count: int = 1,
+    room_type: str | None = None,
+) -> dict[str, Any]:
+    """Fetch live room availability and INR rates from the BFF."""
+    today = date.today()
+    ci = check_in_date or today.isoformat()
+    co = check_out_date or (today + timedelta(days=2)).isoformat()
+    params: dict[str, Any] = {
+        "check_in": ci,
+        "check_out": co,
+        "guests_count": max(1, min(6, int(guests_count))),
+    }
+    if room_type:
+        params["room_type"] = room_type.upper()
+
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        resp = await client.get(f"{settings.BFF_URL}/api/bookings/availability", params=params)
+        resp.raise_for_status()
+        rooms = resp.json().get("rooms", [])
+
+    # Return safe guest-facing availability summary (never internal housekeeping/PII fields)
+    return {
+        "check_in": ci,
+        "check_out": co,
+        "guests_count": params["guests_count"],
+        "rooms": [
+            {
+                "room_number": r["room_number"],
+                "floor": r["floor"],
+                "room_type": r["room_type"],
+                "available": r["available"],
+                "unavailable_reason": r.get("unavailable_reason"),
+                "base_nightly_inr": (r.get("base_nightly_rate_cents") or r["nightly_rate_cents"]) / 100,
+                "extra_guest_inr": (r.get("extra_guest_rate_cents") or 0) / 100,
+                "effective_nightly_inr": r["nightly_rate_cents"] / 100,
+                "max_guests": r["max_guests"],
+            }
+            for r in rooms
+        ],
+    }
+
+
+async def tool_get_guest_stay(booking_id: str) -> dict[str, Any] | None:
+    """Fetch current guest stay status and itemized INR billing summary from Postgres."""
+    if not booking_id:
+        return None
+    async with AsyncSessionLocal() as db:
+        row = (
+            await db.execute(
+                text(
+                    """
+                    SELECT
+                        b.id::text AS booking_id,
+                        b.booking_ref,
+                        b.status AS booking_status,
+                        b.checked_in,
+                        b.checked_out,
+                        b.eta_at,
+                        b.check_out_at,
+                        b.digital_key_jti IS NOT NULL AS has_digital_key,
+                        r.room_number,
+                        r.room_type,
+                        r.status AS room_status
+                    FROM bookings b
+                    JOIN rooms r ON r.id = b.room_id
+                    WHERE b.id = CAST(:bid AS uuid)
+                    """
+                ),
+                {"bid": booking_id},
+            )
+        ).mappings().first()
+        if not row:
+            return None
+
+        folio_rows = (
+            await db.execute(
+                text(
+                    """
+                    SELECT description, category, amount_cents
+                    FROM billing_folio
+                    WHERE booking_id = CAST(:bid AS uuid)
+                    ORDER BY created_at ASC
+                    """
+                ),
+                {"bid": booking_id},
+            )
+        ).mappings().all()
+        paid_cents = (
+            await db.execute(
+                text(
+                    """
+                    SELECT COALESCE(SUM(amount_cents), 0)
+                    FROM payments
+                    WHERE booking_id = CAST(:bid AS uuid) AND status = 'PAID'
+                    """
+                ),
+                {"bid": booking_id},
+            )
+        ).scalar_one()
+
+    total_cents = sum(int(f["amount_cents"]) for f in folio_rows)
+    balance_cents = max(0, total_cents - int(paid_cents or 0))
+    return {
+        "booking_ref": row["booking_ref"],
+        "booking_status": row["booking_status"],
+        "room_number": row["room_number"],
+        "room_type": row["room_type"],
+        "room_status": row["room_status"],
+        "checked_in": bool(row["checked_in"]),
+        "checked_out": bool(row["checked_out"]),
+        "has_digital_key": bool(row["has_digital_key"]),
+        "folio_total_inr": total_cents / 100,
+        "paid_inr": int(paid_cents or 0) / 100,
+        "balance_due_inr": balance_cents / 100,
+        "folio_items": [
+            {
+                "category": f["category"],
+                "description": f["description"],
+                "amount_inr": int(f["amount_cents"]) / 100,
+            }
+            for f in folio_rows
+        ],
+    }
 
 
 async def assign_least_loaded_staff(roles: list[str]) -> dict[str, str] | None:

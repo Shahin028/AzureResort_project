@@ -113,15 +113,20 @@ class KeyGuardRequest(BaseModel):
 
 
 class ConciergeChatRequest(BaseModel):
-    booking_id: str
-    guest_id: str
-    room_number: str
+    booking_id: str = ""
+    guest_id: str = ""
+    room_number: str = ""
     message: str
+    history: list[dict[str, str]] = []
 
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    return {"status": "ok", "llm_enabled": bool(settings.LLM_API_KEY)}
+    return {
+        "status": "ok",
+        "llm_enabled": bool(settings.resolved_gemini_api_key()),
+        "llm_model": settings.resolved_gemini_model(),
+    }
 
 
 @app.get("/metrics")
@@ -154,4 +159,5 @@ async def concierge_chat(body: ConciergeChatRequest) -> dict[str, Any]:
         guest_id=body.guest_id,
         room_number=body.room_number,
         message=body.message,
+        history=body.history,
     )
