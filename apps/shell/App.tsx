@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  ImageBackground,
   Platform,
   Pressable,
   SafeAreaView,
@@ -23,6 +24,7 @@ import {
   CURATED_STAYS,
   CuratedStayOption,
   HERO_VILLA_IMAGE,
+  TERRACE_VILLA_IMAGE,
   stayOptionForRoomType,
 } from "../shared/staysCatalog";
 import { StayData, WsEvent } from "../shared/types";
@@ -132,6 +134,9 @@ export default function App() {
     saveSession(session);
   }, [session]);
 
+  const [showWelcome, setShowWelcome] = useState(true);
+  const [welcomeSeconds, setWelcomeSeconds] = useState(5);
+  const [welcomePaused, setWelcomePaused] = useState(false);
   const [authMode, setAuthMode] = useState<"LOGIN" | "SIGNUP">("LOGIN");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -139,6 +144,17 @@ export default function App() {
   const [phone, setPhone] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+
+  // Auto-divert unauthenticated visitors from Welcome splash to Sign In after 5s
+  useEffect(() => {
+    if (session || !showWelcome || welcomePaused) return;
+    if (welcomeSeconds <= 0) {
+      setShowWelcome(false);
+      return;
+    }
+    const timer = setTimeout(() => setWelcomeSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [session, showWelcome, welcomePaused, welcomeSeconds]);
 
   // Post-login/signup tab: Explore if no reservation yet, Stay & Key if already booked
   const [activeTab, setActiveTab] = useState<GuestTabKey>(() =>
@@ -590,126 +606,239 @@ export default function App() {
     }
   };
 
-  // STEP 1: Unauthenticated -> Sign In or Create Account first
+  // STEP 0: Unauthenticated Welcome Landing with full-bleed Resort Backdrop -> diverts to Sign In
+  if (!session && showWelcome) {
+    const progressPct = Math.min(100, Math.max(0, ((5 - welcomeSeconds) / 5) * 100));
+    return (
+      <SafeAreaView style={styles.root}>
+        <StatusBar style="light" />
+        <ImageBackground source={HERO_VILLA_IMAGE} resizeMode="cover" style={styles.welcomeBg}>
+          <View style={styles.welcomeScrim}>
+            <ScrollView contentContainerStyle={styles.welcomeScroll}>
+              <View style={styles.welcomeTopBar}>
+                <View style={styles.welcomeBrandPill}>
+                  <Ionicons name="sparkles" size={14} color="#7CE0D8" />
+                  <Text style={styles.welcomeBrandPillText}>AZURE & OAK HOME STAYS</Text>
+                </View>
+                <View style={styles.welcomeBrandPill}>
+                  <Ionicons name="location-outline" size={14} color="#FFFFFF" />
+                  <Text style={styles.welcomeBrandPillText}>KOVALAM BAY, KERALA</Text>
+                </View>
+              </View>
+
+              <View style={styles.welcomeGlassCard}>
+                <Text style={styles.welcomeEyebrow}>WELCOME TO YOUR COASTAL SANCTUARY</Text>
+                <Text style={styles.welcomeTitle}>
+                  Sunlit Oak,{"\n"}Endless Arabian Sea.
+                </Text>
+                <Text style={styles.welcomeSubtitle}>
+                  Welcome to Azure & Oak Home Stays. Discover 20 private studios, veranda deluxe rooms, oceanfront suites & infinity villas — starting from ₹4,500 / night with instant digital room keys.
+                </Text>
+
+                <View style={sharedStyles.rowWrap}>
+                  {(
+                    [
+                      { icon: "bed-outline", label: "20 Residences" },
+                      { icon: "key-outline", label: "Smart Digital Key" },
+                      { icon: "restaurant-outline", label: "Coastal Dining" },
+                      { icon: "chatbubble-ellipses-outline", label: "24/7 AI Concierge" },
+                    ] as const
+                  ).map((feat) => (
+                    <View key={feat.label} style={styles.welcomeFeatPill}>
+                      <Ionicons name={feat.icon} size={13} color="#7CE0D8" />
+                      <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "600" }}>
+                        {feat.label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+
+                <View style={styles.welcomeDivider} />
+
+                <View style={{ gap: 10 }}>
+                  <View style={sharedStyles.rowBetween}>
+                    <Text style={{ color: "#C8DCEB", fontSize: 12, fontWeight: "600" }}>
+                      {welcomePaused
+                        ? "Paused on Welcome view"
+                        : `Proceeding to Sign In in ${welcomeSeconds}s...`}
+                    </Text>
+                    <Pressable onPress={() => setWelcomePaused((p) => !p)}>
+                      <Text style={{ color: "#7CE0D8", fontSize: 12, fontWeight: "700" }}>
+                        {welcomePaused ? "Resume" : "Stay Here"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.welcomeProgressTrack}>
+                    <View
+                      style={[
+                        styles.welcomeProgressFill,
+                        { width: `${progressPct}%` },
+                      ]}
+                    />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
+                  <Pressable
+                    onPress={() => {
+                      setAuthMode("LOGIN");
+                      setShowWelcome(false);
+                    }}
+                    style={[sharedStyles.btnTeal, styles.pillRowBtn, { flex: 1, minWidth: 165 }]}
+                  >
+                    <Text style={sharedStyles.btnTextLight}>Continue to Sign In</Text>
+                    <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setAuthMode("SIGNUP");
+                      setShowWelcome(false);
+                    }}
+                    style={[styles.welcomeOutlineBtn, styles.pillRowBtn, { flex: 1, minWidth: 165 }]}
+                  >
+                    <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                      Create Guest Account
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </ScrollView>
+          </View>
+        </ImageBackground>
+      </SafeAreaView>
+    );
+  }
+
+  // STEP 1: Unauthenticated -> Sign In or Create Account over Resort Backdrop
   if (!session) {
     return (
-      <SafeAreaView style={[styles.root, { backgroundColor: COLORS.bg }]}>
-        <StatusBar style="dark" />
-        <ScrollView contentContainerStyle={styles.unauthScrollContent}>
-          <View style={[sharedStyles.card, { padding: 0, overflow: "hidden" }]}>
-            <Image
-              source={HERO_VILLA_IMAGE}
-              style={{ width: "100%", height: 210 }}
-              resizeMode="cover"
-            />
-            <View style={{ padding: 20, gap: 6 }}>
-              <Text style={sharedStyles.eyebrow}>HOME STAYS • WELCOME</Text>
-              <Text style={sharedStyles.serifDisplay}>Azure & Oak</Text>
-              <Text style={sharedStyles.muted}>
-                Sign in or create your guest account first, then explore curated stays, pick an available room & dates, verify your ID, and unlock your door live.
-              </Text>
-            </View>
-          </View>
+      <SafeAreaView style={styles.root}>
+        <StatusBar style="light" />
+        <ImageBackground source={TERRACE_VILLA_IMAGE} resizeMode="cover" style={styles.welcomeBg}>
+          <View style={styles.authBackdropScrim}>
+            <ScrollView contentContainerStyle={styles.unauthScrollContent}>
+              <View style={[sharedStyles.card, { backgroundColor: "rgba(255,255,255,0.96)", gap: 12 }]}>
+                <View style={sharedStyles.rowBetween}>
+                  <Text style={sharedStyles.eyebrow}>AZURE & OAK HOME STAYS • GUEST ACCESS</Text>
+                  <Pressable
+                    onPress={() => {
+                      setWelcomeSeconds(5);
+                      setWelcomePaused(true);
+                      setShowWelcome(true);
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: COLORS.teal }}>
+                      ← Welcome
+                    </Text>
+                  </Pressable>
+                </View>
+                <Text style={sharedStyles.serifDisplay}>Welcome Back</Text>
+                <Text style={sharedStyles.muted}>
+                  Sign in or create your guest account, then explore stays, choose an available room & dates, verify your ID, and unlock your door live.
+                </Text>
+              </View>
 
-          {toast && (
-            <View
-              style={[
-                sharedStyles.card,
-                { backgroundColor: toast.tone === "error" ? COLORS.redSoft : COLORS.tealSoft },
-              ]}
-            >
-              <Text style={{ color: toast.tone === "error" ? COLORS.red : COLORS.navy, fontWeight: "700" }}>
-                {toast.msg}
-              </Text>
-            </View>
-          )}
-
-          <View style={sharedStyles.rowWrap}>
-            {(["LOGIN", "SIGNUP"] as const).map((m) => {
-              const active = authMode === m;
-              return (
-                <Pressable
-                  key={m}
-                  onPress={() => setAuthMode(m)}
+              {toast && (
+                <View
                   style={[
-                    sharedStyles.badge,
-                    {
-                      paddingVertical: 9,
-                      paddingHorizontal: 20,
-                      backgroundColor: active ? COLORS.navy : COLORS.card,
-                      borderWidth: 1,
-                      borderColor: active ? COLORS.navy : COLORS.border,
-                    },
+                    sharedStyles.card,
+                    { backgroundColor: toast.tone === "error" ? COLORS.redSoft : COLORS.tealSoft },
                   ]}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: active ? "#FFF" : COLORS.navy }}>
-                    {m === "LOGIN" ? "Sign In" : "Create Account"}
+                  <Text style={{ color: toast.tone === "error" ? COLORS.red : COLORS.navy, fontWeight: "700" }}>
+                    {toast.msg}
+                  </Text>
+                </View>
+              )}
+
+              <View style={sharedStyles.rowWrap}>
+                {(["LOGIN", "SIGNUP"] as const).map((m) => {
+                  const active = authMode === m;
+                  return (
+                    <Pressable
+                      key={m}
+                      onPress={() => setAuthMode(m)}
+                      style={[
+                        sharedStyles.badge,
+                        {
+                          paddingVertical: 9,
+                          paddingHorizontal: 20,
+                          backgroundColor: active ? COLORS.teal : "rgba(255,255,255,0.94)",
+                          borderWidth: 1,
+                          borderColor: active ? COLORS.teal : COLORS.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: active ? "#FFF" : COLORS.navy }}>
+                        {m === "LOGIN" ? "Sign In" : "Create Account"}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={[sharedStyles.card, { backgroundColor: "rgba(255,255,255,0.97)" }]}>
+                {authMode === "SIGNUP" && (
+                  <>
+                    <Text style={sharedStyles.eyebrow}>YOUR DETAILS</Text>
+                    <TextInput
+                      value={fullName}
+                      onChangeText={setFullName}
+                      placeholder="Full Name"
+                      placeholderTextColor={COLORS.muted}
+                      style={sharedStyles.input}
+                    />
+                    <TextInput
+                      value={phone}
+                      onChangeText={setPhone}
+                      placeholder="Phone (+91 98765 43210)"
+                      placeholderTextColor={COLORS.muted}
+                      style={sharedStyles.input}
+                    />
+                  </>
+                )}
+
+                <Text style={sharedStyles.eyebrow}>ACCOUNT CREDENTIALS</Text>
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="Email address"
+                  placeholderTextColor={COLORS.muted}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  style={sharedStyles.input}
+                />
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Password (min 6 chars)"
+                  placeholderTextColor={COLORS.muted}
+                  secureTextEntry
+                  style={sharedStyles.input}
+                />
+
+                <Pressable
+                  disabled={authBusy}
+                  onPress={() => void (authMode === "LOGIN" ? handleLogin() : handleSignup())}
+                  style={[sharedStyles.btnPrimary, styles.pillRowBtn]}
+                >
+                  {authBusy ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+                  )}
+                  <Text style={sharedStyles.btnTextLight}>
+                    {authBusy
+                      ? "Signing in..."
+                      : authMode === "LOGIN"
+                        ? "Sign In & Continue"
+                        : "Create Account & Explore Stays"}
                   </Text>
                 </Pressable>
-              );
-            })}
+              </View>
+            </ScrollView>
           </View>
-
-          <View style={sharedStyles.card}>
-            {authMode === "SIGNUP" && (
-              <>
-                <Text style={sharedStyles.eyebrow}>YOUR DETAILS</Text>
-                <TextInput
-                  value={fullName}
-                  onChangeText={setFullName}
-                  placeholder="Full Name"
-                  placeholderTextColor={COLORS.muted}
-                  style={sharedStyles.input}
-                />
-                <TextInput
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="Phone (+91 98765 43210)"
-                  placeholderTextColor={COLORS.muted}
-                  style={sharedStyles.input}
-                />
-              </>
-            )}
-
-            <Text style={sharedStyles.eyebrow}>ACCOUNT CREDENTIALS</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="Email address"
-              placeholderTextColor={COLORS.muted}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              style={sharedStyles.input}
-            />
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Password (min 6 chars)"
-              placeholderTextColor={COLORS.muted}
-              secureTextEntry
-              style={sharedStyles.input}
-            />
-
-            <Pressable
-              disabled={authBusy}
-              onPress={() => void (authMode === "LOGIN" ? handleLogin() : handleSignup())}
-              style={[sharedStyles.btnPrimary, styles.pillRowBtn]}
-            >
-              {authBusy ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
-              )}
-              <Text style={sharedStyles.btnTextLight}>
-                {authBusy
-                  ? "Signing in..."
-                  : authMode === "LOGIN"
-                    ? "Sign In & Continue"
-                    : "Create Account & Explore Stays"}
-              </Text>
-            </Pressable>
-          </View>
-        </ScrollView>
+        </ImageBackground>
       </SafeAreaView>
     );
   }
@@ -1561,6 +1690,115 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
+  welcomeBg: { flex: 1, width: "100%", height: "100%" },
+  welcomeScrim: {
+    flex: 1,
+    backgroundColor: "rgba(9, 24, 41, 0.56)",
+    justifyContent: "center",
+  },
+  authBackdropScrim: {
+    flex: 1,
+    backgroundColor: "rgba(10, 26, 44, 0.50)",
+  },
+  welcomeScroll: {
+    flexGrow: 1,
+    justifyContent: "space-between",
+    padding: 20,
+    paddingVertical: 28,
+    maxWidth: 720,
+    width: "100%",
+    alignSelf: "center",
+    gap: 20,
+  },
+  welcomeTopBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  welcomeBrandPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(15, 43, 70, 0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.22)",
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  welcomeBrandPillText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.1,
+  },
+  welcomeGlassCard: {
+    backgroundColor: "rgba(12, 32, 54, 0.78)",
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.22)",
+    gap: 14,
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+  },
+  welcomeEyebrow: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.8,
+    color: "#7CE0D8",
+  },
+  welcomeTitle: {
+    fontFamily: SERIF_FONT,
+    fontSize: 34,
+    lineHeight: 40,
+    fontWeight: "600",
+    color: "#FFFFFF",
+  },
+  welcomeSubtitle: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: "#DFEAEF",
+  },
+  welcomeFeatPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.18)",
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  welcomeDivider: {
+    height: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+  },
+  welcomeProgressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(255, 255, 255, 0.18)",
+    overflow: "hidden",
+  },
+  welcomeProgressFill: {
+    height: "100%",
+    backgroundColor: "#7CE0D8",
+    borderRadius: 999,
+  },
+  welcomeOutlineBtn: {
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.38)",
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   iconCircle: {
     width: 38,
     height: 38,
