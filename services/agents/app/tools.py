@@ -101,7 +101,7 @@ async def tool_check_availability(
     data = await bff_graphql(
         """query($d: Date!) {
           facilities(slotDate: $d) {
-            id slug name category capacity priceCents openHour closeHour liveStatus occupancyPct
+            id slug name category capacity priceCents liveStatus occupancyPct
             slots { id slotDate startTime endTime bookedCount capacity availableSpots }
           }
         }""",
@@ -191,15 +191,19 @@ async def tool_get_room_inventory_and_rates(
     ci = check_in_date or today.isoformat()
     co = check_out_date or (today + timedelta(days=2)).isoformat()
     params: dict[str, Any] = {
-        "check_in": ci,
-        "check_out": co,
+        "check_in_date": ci,
+        "check_out_date": co,
         "guests_count": max(1, min(6, int(guests_count))),
     }
     if room_type:
         params["room_type"] = room_type.upper()
 
     async with httpx.AsyncClient(timeout=5.0) as client:
-        resp = await client.get(f"{settings.BFF_URL}/api/bookings/availability", params=params)
+        resp = await client.get(
+            f"{settings.BFF_URL}/api/bookings/rooms/availability",
+            headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+            params=params,
+        )
         resp.raise_for_status()
         rooms = resp.json().get("rooms", [])
 
@@ -262,7 +266,7 @@ async def tool_get_guest_stay(booking_id: str) -> dict[str, Any] | None:
                 text(
                     """
                     SELECT description, category, amount_cents
-                    FROM billing_folio
+                    FROM billing_folios
                     WHERE booking_id = CAST(:bid AS uuid)
                     ORDER BY created_at ASC
                     """

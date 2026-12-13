@@ -340,7 +340,11 @@ async def _execute_tool_call(
                 "name": f["name"],
                 "category": f.get("category"),
                 "fee_inr": (f.get("priceCents") or 0) / 100,
-                "hours": f"{str(f.get('openHour', '06:00'))[:5]}-{str(f.get('closeHour', '22:00'))[:5]}",
+                "hours": (
+                    f"{f['slots'][0]['startTime'][:5]}-{f['slots'][-1]['endTime'][:5]}"
+                    if f.get("slots")
+                    else "06:00-22:00"
+                ),
                 "capacity_per_slot": f.get("capacity"),
                 "live_status": f.get("liveStatus"),
                 "open_slots": [
@@ -513,7 +517,11 @@ async def _smart_resort_fallback(
         fac = facs[0]
         slots = fac["slots"]
         fee_label = f"₹{fac['priceCents'] / 100:,.2f}" if fac.get("priceCents", 0) > 0 else "Complimentary"
-        hours_label = f"{str(fac.get('openHour', '06:00'))[:5]}–{str(fac.get('closeHour', '22:00'))[:5]}"
+        hours_label = (
+            f"{slots[0]['startTime'][:5]}–{slots[-1]['endTime'][:5]}"
+            if slots
+            else "06:00–22:00"
+        )
         if any(w in lower for w in ("book", "reserve")) and target_hour is not None:
             if not booking_id or not guest_id:
                 return (
