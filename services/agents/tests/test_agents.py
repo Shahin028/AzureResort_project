@@ -69,7 +69,7 @@ def test_gemini_config_upgrades_legacy_model_and_resort_info():
     from app.config import Settings
 
     cfg = Settings(LLM_MODEL="gemini-2.5-flash")
-    assert cfg.resolved_gemini_model() == "gemini-3.8-flash"
+    assert cfg.resolved_gemini_model() == "gemini-3.5-flash-lite"
     assert RESORT_ABOUT_INFO["front_desk_phone"].startswith("+91")
     tool_names = {t["name"] for t in _gemini_tool_declarations()}
     assert {

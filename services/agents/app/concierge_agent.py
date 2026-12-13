@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -409,6 +410,102 @@ async def _execute_tool_call(
     return {"error": f"Unknown tool: {name}"}
 
 
+_genai_client: genai.Client | None = None
+_genai_client_key: str = ""
+_catalog_cache: dict[str, tuple[float, Any]] = {}
+
+
+def _get_genai_client(api_key: str) -> genai.Client:
+    global _genai_client, _genai_client_key
+    if _genai_client is None or _genai_client_key != api_key:
+        _genai_client = genai.Client(api_key=api_key)
+        _genai_client_key = api_key
+    return _genai_client
+
+
+async def _cached_fetch(key: str, ttl_sec: float, fn) -> Any:
+    now_mono = time.monotonic()
+    hit = _catalog_cache.get(key)
+    if hit and (now_mono - hit[0]) < ttl_sec:
+        return hit[1]
+    val = await fn()
+    _catalog_cache[key] = (now_mono, val)
+    return val
+
+
+async def _build_live_resort_context(booking_id: str, guest_id: str) -> str:
+    """Gather compact live resort snapshot concurrently (<30ms) so Q&A answers in 1 Gemini turn."""
+    today_iso = date.today().isoformat()
+    rooms_task = _cached_fetch(f"rooms:{today_iso}", 15.0, tool_get_room_inventory_and_rates)
+    menu_task = _cached_fetch(f"menu:{guest_id or 'anon'}", 25.0, lambda: tool_get_menu_and_prefs(guest_id or None))
+    fac_task = _cached_fetch(f"fac:{today_iso}", 15.0, lambda: tool_check_availability(slot_date=today_iso))
+    stay_task = tool_get_guest_stay(booking_id) if booking_id else asyncio.sleep(0, result=None)
+
+    inv, menu_res, facs, stay = await asyncio.gather(
+        rooms_task,
+        menu_task,
+        fac_task,
+        stay_task,
+        return_exceptions=True,
+    )
+
+    tier_lines = []
+    for t in RESORT_ABOUT_INFO["room_tiers"]:
+        schedule = ", ".join(
+            f"{g}g=₹{t['base_inr'] + (g - 1) * t['extra_guest_inr']:,}"
+            for g in range(1, t["max_guests"] + 1)
+        )
+        tier_lines.append(
+            f"{t['name']} ({t['tier']} Rooms {t['rooms']}, max {t['max_guests']}): [{schedule}]/night"
+        )
+    lines = [
+        f"RESORT OVERVIEW: {RESORT_ABOUT_INFO['resort_name']} | {RESORT_ABOUT_INFO['address']} | "
+        f"Front Desk: {RESORT_ABOUT_INFO['front_desk_phone']} | WhatsApp: {RESORT_ABOUT_INFO['reservations_whatsapp']} | "
+        f"Email: {RESORT_ABOUT_INFO['email']} | Check-in: {RESORT_ABOUT_INFO['check_in_time']}, "
+        f"Check-out: {RESORT_ABOUT_INFO['check_out_time']} | Payments: UPI, Card, Cash | "
+        f"Digital Key: {RESORT_ABOUT_INFO['digital_key_flow']} | Wi-Fi: {RESORT_ABOUT_INFO['wifi']}",
+        "ROOM TIERS NIGHTLY RATES BY GUEST COUNT (INR): " + "; ".join(tier_lines),
+    ]
+
+    if isinstance(inv, dict) and inv.get("rooms"):
+        avail_by_tier: dict[str, list[str]] = {}
+        for rm in inv["rooms"]:
+            if rm.get("available"):
+                avail_by_tier.setdefault(rm["room_type"], []).append(rm["room_number"])
+        avail_txt = ", ".join(f"{k}: {'/'.join(v)}" for k, v in avail_by_tier.items()) or "None for default dates"
+        lines.append(f"LIVE AVAILABILITY ({inv['check_in']} to {inv['check_out']}): {avail_txt}")
+
+    if isinstance(menu_res, tuple):
+        items, prefs = menu_res
+        menu_txt = "; ".join(
+            f"{m['name']} [{m['category']}, {','.join(m.get('dietaryTags', [])) or 'STD'}, ₹{m['priceCents']/100:,.0f}, {'InStock' if m.get('inStock', True) else 'Out'}]"
+            for m in items
+        )
+        lines.append(f"MENU (15 dishes): {menu_txt}")
+        if prefs:
+            lines.append(f"GUEST DIETARY PREFS: {json.dumps(prefs)}")
+
+    if isinstance(facs, list):
+        fac_parts = []
+        for f in facs:
+            slots = f.get("slots") or []
+            hrs = f"{slots[0]['startTime'][:5]}-{slots[-1]['endTime'][:5]}" if slots else "06:00-22:00"
+            fee = "Free" if not f.get("priceCents") else f"₹{f['priceCents']/100:,.0f}"
+            open_slots = ", ".join(f"{s['startTime'][:5]}({s['availableSpots']}/{s['capacity']})" for s in slots if s.get("availableSpots", 0) > 0)[:80]
+            fac_parts.append(f"{f['name']} ({hrs}, {fee}, max {f.get('capacity')}, open today: {open_slots or 'full'})")
+        lines.append("AMENITIES TODAY: " + "; ".join(fac_parts))
+
+    if isinstance(stay, dict):
+        folio_txt = ", ".join(f"{it['description']}=₹{it['amount_inr']:,.2f}" for it in stay.get("folio_items", []))
+        lines.append(
+            f"ACTIVE STAY: Ref {stay['booking_ref']} | Room {stay['room_number']} ({stay['room_type']}, status {stay['room_status']}) | "
+            f"Digital Key: {'Issued' if stay['has_digital_key'] else 'Pending Housekeeping Pre-Check'} | "
+            f"Total ₹{stay['folio_total_inr']:,.2f} | Paid ₹{stay['paid_inr']:,.2f} | Balance Due ₹{stay['balance_due_inr']:,.2f} | Items: {folio_txt}"
+        )
+
+    return "\n".join(lines)
+
+
 async def _run_gemini_chatbot(
     booking_id: str,
     guest_id: str,
@@ -417,28 +514,29 @@ async def _run_gemini_chatbot(
     history_rows: list[dict[str, str]],
     tool_calls_log: list[str],
 ) -> str | None:
-    """Call Google Gemini Interactions API (`gemini-3.8-flash`) with resort tools."""
+    """Call Google Gemini Interactions API (`gemini-3.8-flash`) with low thinking & pre-loaded live context."""
     api_key = settings.resolved_gemini_api_key()
     if not api_key:
         return None
 
     model = settings.resolved_gemini_model()
-    tools = _gemini_tool_declarations()
+    lower = message.lower()
+    needs_action_or_custom_dates = any(
+        w in lower for w in ("book", "reserve", "order", "tomorrow", "next week", "2026-", "2027-")
+    )
+    tools = _gemini_tool_declarations() if needs_action_or_custom_dates else None
+    live_context = await _build_live_resort_context(booking_id=booking_id, guest_id=guest_id)
+
     system_instruction = (
-        f"You are the friendly, knowledgeable AI Resort Concierge & Helpdesk Assistant for Azure & Oak Home Stays "
-        f"(Kovalam Bay, Kerala, India). Today's date is {date.today().isoformat()}. "
-        "Help guests with ANY question about the hotel, location, +91 contacts, check-in/out, digital room keys, "
-        "room tiers & live availability, member-adjusted INR tariffs, food menu, dietary options, amenities/games/spa, "
-        "and their active stay or INR billing folio. "
-        "ALWAYS call the appropriate tool for live room availability, dining menu prices, facility slots, or guest stay/bill "
-        "before quoting figures — never invent prices or slot times. "
-        "Format all money in INR (₹) cleanly and keep answers helpful, warm, and concise. "
-        "Write in clean plain text with simple bullet points (•) — avoid Markdown tables, headings (###), or **asterisks** since replies display in a mobile chat bubble. "
-        f"Guest context: booking_id={booking_id or 'none'}, room_number={room_number or 'none'}."
+        f"You are the friendly AI Resort Concierge for Azure & Oak Home Stays (Kovalam Bay, Kerala, India). "
+        f"Today is {date.today().isoformat()}.\n"
+        "Answer questions directly from the LIVE RESORT SNAPSHOT below in ONE concise response (do not call tools unless booking an amenity, ordering food, or checking non-default dates). "
+        "Format all prices in INR (₹) cleanly. Write in crisp plain text using simple bullets (•) — NO Markdown tables, ### headings, or **bold asterisks**.\n\n"
+        f"{live_context}"
     )
 
     conv_input: list[dict[str, Any]] = []
-    for turn in history_rows[-8:]:
+    for turn in history_rows[-6:]:
         text_val = (turn.get("message") or "").strip()
         if not text_val:
             continue
@@ -448,19 +546,23 @@ async def _run_gemini_chatbot(
             conv_input.append({"type": "model_output", "content": [{"type": "text", "text": text_val}]})
     conv_input.append({"type": "user_input", "content": [{"type": "text", "text": message}]})
 
-    client = genai.Client(api_key=api_key)
+    client = _get_genai_client(api_key)
+    thinking_level = "minimal" if "lite" in model.lower() else "low"
+    gen_cfg = {"thinking_level": thinking_level, "max_output_tokens": 450}
 
     try:
-        for _ in range(4):
-            interaction = await asyncio.to_thread(
-                lambda: client.interactions.create(
-                    model=model,
-                    store=False,
-                    system_instruction=system_instruction,
-                    input=conv_input,
-                    tools=tools,
-                )
-            )
+        for _ in range(3):
+            create_kwargs: dict[str, Any] = {
+                "model": model,
+                "store": False,
+                "system_instruction": system_instruction,
+                "input": conv_input,
+                "generation_config": gen_cfg,
+            }
+            if tools:
+                create_kwargs["tools"] = tools
+
+            interaction = await asyncio.to_thread(lambda kw=create_kwargs: client.interactions.create(**kw))
             steps = interaction.steps or []
             for step in steps:
                 conv_input.append(step.model_dump())

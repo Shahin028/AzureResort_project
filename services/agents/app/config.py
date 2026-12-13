@@ -18,15 +18,15 @@ class Settings(BaseSettings):
     # Optional Gemini LLM (supports GEMINI_API_KEY or LLM_API_KEY; falls back cleanly if blank)
     GEMINI_API_KEY: str = ""
     LLM_API_KEY: str = ""
-    LLM_MODEL: str = "gemini-3.8-flash"
+    LLM_MODEL: str = "gemini-3.5-flash-lite"
 
     def resolved_gemini_api_key(self) -> str:
         return (self.GEMINI_API_KEY or self.LLM_API_KEY).strip()
 
     def resolved_gemini_model(self) -> str:
-        model = (self.LLM_MODEL or "gemini-3.8-flash").strip()
+        model = (self.LLM_MODEL or "gemini-3.5-flash-lite").strip()
         if any(model.startswith(p) for p in ("gemini-2.5", "gemini-2.0", "gemini-1.5")):
-            return "gemini-3.8-flash"
+            return "gemini-3.5-flash-lite"
         return model
 
 
