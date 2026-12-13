@@ -433,6 +433,7 @@ async def _run_gemini_chatbot(
         "ALWAYS call the appropriate tool for live room availability, dining menu prices, facility slots, or guest stay/bill "
         "before quoting figures — never invent prices or slot times. "
         "Format all money in INR (₹) cleanly and keep answers helpful, warm, and concise. "
+        "Write in clean plain text with simple bullet points (•) — avoid Markdown tables, headings (###), or **asterisks** since replies display in a mobile chat bubble. "
         f"Guest context: booking_id={booking_id or 'none'}, room_number={room_number or 'none'}."
     )
 
