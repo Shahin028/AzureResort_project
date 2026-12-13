@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],
+      "react-native": ["./node_modules/react-native/types_generated/index.d.ts"],
+      "expo-document-picker": ["./node_modules/expo-document-picker"],
+      "@expo/vector-icons": ["./node_modules/@expo/vector-icons"]
+    }
+  },
+  "include": [
+    "App.tsx",
+    "index.ts",
+    "src/**/*",
+    "../shared/**/*",
+    "../mfe-guest/src/**/*",
+    "../mfe-service/src/**/*",
+    "../mfe-amenities/src/**/*"
+  ]
+}

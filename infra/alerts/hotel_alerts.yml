@@ -1,0 +1,53 @@
+groups:
+  - name: hotel_ops_alerts
+    rules:
+      - alert: ServiceRequestUnassignedTooLong
+        # BFF sets threshold gauge from SERVICE_UNASSIGNED_ALERT_MINUTES (default 1 min in demo, 15 min in prod)
+        expr: hotel_service_request_oldest_unassigned_seconds > (hotel_service_unassigned_threshold_minutes * 60)
+        for: 15s
+        labels:
+          severity: critical
+          team: concierge
+        annotations:
+          summary: "Service request unassigned past SLA"
+          description: "Oldest unassigned service request has waited {{ $value | humanizeDuration }}."
+
+      - alert: DiningOrderNotAcceptedTooLong
+        expr: hotel_order_oldest_unaccepted_seconds > (hotel_order_unaccepted_threshold_minutes * 60)
+        for: 15s
+        labels:
+          severity: critical
+          team: kitchen
+        annotations:
+          summary: "Dining order not accepted in time"
+          description: "Oldest PLACED order has waited {{ $value | humanizeDuration }} without kitchen acceptance."
+
+      - alert: PoolOccupancyHigh
+        expr: hotel_pool_occupancy_ratio > 0.90
+        for: 10s
+        labels:
+          severity: warning
+          team: amenities
+        annotations:
+          summary: "Swimming pool occupancy above 90%"
+          description: "Pool occupancy is at {{ $value | humanizePercentage }}."
+
+      - alert: HighApiLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le)) > 4.0
+        for: 2m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "High BFF API p95 latency"
+          description: "BFF p95 latency is {{ $value }}s (> 4.0s)."
+
+      - alert: LegacyPmsOffline
+        expr: pms_mock_offline_mode == 1
+        for: 15s
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Legacy on-prem PMS is offline"
+          description: "BFF anti-corruption layer is buffering syncs in MongoDB offline queue."

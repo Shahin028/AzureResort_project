@@ -1,0 +1,137 @@
+name: CI & Security Checks
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  test-python-services:
+    name: Python Unit Tests (BFF, Agents, PMS Mock)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - name: bff
+            dir: bff
+          - name: agents
+            dir: services/agents
+          - name: pms-mock
+            dir: services/pms-mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies for ${{ matrix.service.name }}
+        run: pip install -r ${{ matrix.service.dir }}/requirements.txt
+      - name: Run pytest
+        working-directory: ${{ matrix.service.dir }}
+        env:
+          PYTHONPATH: .
+        run: pytest -v
+
+  typecheck-frontend:
+    name: Expo Frontend TypeScript Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/shell/package-lock.json
+      - name: Install shell dependencies
+        working-directory: apps/shell
+        run: npm ci
+      - name: Typecheck guest shell & MFEs
+        working-directory: apps/shell
+        run: npm run typecheck
+      - name: Install staff-app dependencies
+        working-directory: apps/staff-app
+        run: npm ci
+      - name: Typecheck staff-app & staff MFE
+        working-directory: apps/staff-app
+        run: npm run typecheck
+
+  code-review-lint:
+    name: Automated Code Review (Ruff Python Lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Ruff
+        run: pip install ruff
+      - name: Run Ruff checks across BFF, Agents, PMS Mock, and Scripts
+        run: ruff check bff/app services/agents/app services/pms-mock/app scripts
+
+  bandit-sast:
+    name: Bandit Python Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Bandit
+        run: pip install bandit
+      - name: Run Bandit across Python services
+        run: bandit -r bff/app services/agents/app services/pms-mock/app -ll -ii
+
+  semgrep-sast:
+    name: Semgrep SAST Scan
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Semgrep
+        run: semgrep scan --config auto --error --exclude node_modules --exclude .expo --exclude dist
+
+  codeql:
+    name: CodeQL Analysis
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ["python", "javascript-typescript"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/autobuild@v3
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  trivy-scan:
+    name: Trivy Vulnerability & Misconfig Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Trivy FS scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "0"
+          format: "sarif"
+          output: "trivy-results.sarif"
+      - name: Upload Trivy SARIF to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: "trivy-results.sarif"
