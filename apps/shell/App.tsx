@@ -18,6 +18,7 @@ import { CheckoutMfe, GuestStayMfe } from "../mfe-guest/src";
 import { ServiceConciergeMfe } from "../mfe-service/src";
 import { AmenitiesDiningMfe } from "../mfe-amenities/src";
 import { COLORS, SERIF_FONT, formatMoney, installWebButtonCursorFix, sharedStyles } from "../shared/theme";
+import { ChatbotPopup } from "./src/ChatbotPopup";
 import {
   CURATED_STAYS,
   CuratedStayOption,
@@ -1547,6 +1548,13 @@ export default function App() {
           );
         })}
       </View>
+
+      <ChatbotPopup
+        apiBaseUrl={apiBaseUrl}
+        accessToken={session.accessToken}
+        graphqlRequest={gql}
+        stay={stay}
+      />
     </SafeAreaView>
   );
 }

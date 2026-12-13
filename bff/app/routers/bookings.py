@@ -20,6 +20,7 @@ from app.db.models import (
     Room,
     Task,
 )
+from app.db.mongo import get_mongo_db
 from app.db.postgres import AsyncSessionLocal, get_db
 from app.db.redis_cache import (
     cache_get_json,
@@ -31,7 +32,12 @@ from app.db.redis_cache import (
 from app.logging_config import log_event
 from app.routers.ws import ws_manager
 from app.services.pms_adapter import sync_checkin_to_pms
-from app.services.security import Principal, create_access_token, require_auth
+from app.services.security import (
+    Principal,
+    create_access_token,
+    ensure_booking_access,
+    require_auth,
+)
 from app.services.staff_assignment import assign_staff_inline
 from app.streaming.producer import publish_event
 
@@ -429,4 +435,237 @@ async def reserve_specific_room(
         "total_cents": total_cents,
         "assigned_staff_name": assigned_staff.staff_name if assigned_staff else None,
         "id_verification_status": guest.id_verification_status,
+    }
+
+
+LATE_CHECKOUT_FEES_CENTS: dict[str, int] = {
+    "11:00": 0,
+    "14:00": 100000,   # ₹1,000.00 until 2:00 PM
+    "17:00": 200000,   # ₹2,000.00 until 5:00 PM
+}
+
+
+class ModifyStayRequest(BaseModel):
+    add_days: int | None = Field(default=None, ge=-30, le=30)
+    new_check_out_date: date | None = None
+    late_checkout_until: str | None = Field(default=None, max_length=8)  # "11:00" | "14:00" | "17:00"
+    notes: str = Field(default="", max_length=250)
+
+
+def compute_stay_modification(
+    check_in_date: date,
+    old_check_out_date: date,
+    per_night_cents: int,
+    add_days: int | None = None,
+    new_check_out_date: date | None = None,
+    late_checkout_until: str | None = None,
+) -> tuple[date, int, int, int, int]:
+    """
+    Compute (target_check_out_date, delta_nights, delta_room_cents, late_fee_cents, checkout_hour).
+    Raises ValueError for invalid date adjustments.
+    """
+    if add_days is not None:
+        target_date = old_check_out_date + timedelta(days=add_days)
+    elif new_check_out_date is not None:
+        target_date = new_check_out_date
+    else:
+        target_date = old_check_out_date
+
+    if target_date <= check_in_date:
+        raise ValueError("Check-out date must be at least 1 night after check-in date.")
+
+    delta_nights = (target_date - old_check_out_date).days
+    delta_room_cents = delta_nights * per_night_cents
+
+    checkout_hour = 11
+    late_fee_cents = 0
+    if late_checkout_until:
+        slot = late_checkout_until.strip()
+        if slot not in LATE_CHECKOUT_FEES_CENTS:
+            raise ValueError("Late checkout slot must be '11:00', '14:00', or '17:00'.")
+        checkout_hour = int(slot.split(":")[0])
+        late_fee_cents = LATE_CHECKOUT_FEES_CENTS[slot]
+
+    if delta_nights == 0 and late_fee_cents == 0 and not late_checkout_until:
+        raise ValueError("Specify add_days, a new check-out date, or a late checkout time.")
+
+    return target_date, delta_nights, delta_room_cents, late_fee_cents, checkout_hour
+
+
+@router.post("/{booking_id}/modify-stay")
+async def modify_booking_checkout(
+    booking_id: uuid.UUID,
+    body: ModifyStayRequest,
+    principal: Principal = Depends(require_auth),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Extend/change check-out date or add same-day late checkout and update the billing folio."""
+    ensure_booking_access(principal, str(booking_id))
+    now = datetime.now(timezone.utc)
+
+    booking = (
+        await db.execute(select(Booking).where(Booking.id == booking_id).with_for_update())
+    ).scalar_one_or_none()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if booking.checked_out or booking.status in ("CHECKED_OUT", "CANCELLED"):
+        raise HTTPException(status_code=400, detail="Checked-out or cancelled stay cannot be modified")
+
+    room = booking.room
+    old_check_in = booking.eta_at.date()
+    old_check_out = max(booking.check_out_at.date(), old_check_in + timedelta(days=1))
+    old_nights = max(1, (old_check_out - old_check_in).days)
+
+    folio_rows = (
+        await db.execute(select(BillingFolio).where(BillingFolio.booking_id == booking.id))
+    ).scalars().all()
+    room_folio_sum = sum(r.amount_cents for r in folio_rows if r.category == "ROOM")
+    inferred_per_night = (
+        round(room_folio_sum / old_nights)
+        if room_folio_sum > 0
+        else NIGHTLY_RATE_CENTS.get(room.room_type, 450000)
+    )
+
+    try:
+        target_date, delta_nights, delta_room_cents, late_fee_cents, checkout_hour = (
+            compute_stay_modification(
+                check_in_date=old_check_in,
+                old_check_out_date=old_check_out,
+                per_night_cents=inferred_per_night,
+                add_days=body.add_days,
+                new_check_out_date=body.new_check_out_date,
+                late_checkout_until=body.late_checkout_until,
+            )
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Verify extending into future dates doesn't overlap another booking for this room
+    if target_date > old_check_out:
+        other_bookings = (
+            await db.execute(
+                select(Booking).where(
+                    Booking.room_id == booking.room_id,
+                    Booking.id != booking.id,
+                    Booking.checked_out.is_(False),
+                )
+            )
+        ).scalars().all()
+        for other in other_bookings:
+            if other.status in ("CANCELLED", "CHECKED_OUT"):
+                continue
+            o_start = other.eta_at.date()
+            o_end = max(other.check_out_at.date(), o_start + timedelta(days=1))
+            if o_start < target_date and o_end > old_check_out:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"Room {room.room_number} is already reserved from "
+                        f"{o_start.isoformat()} to {o_end.isoformat()}."
+                    ),
+                )
+
+    booking.check_out_at = datetime.combine(target_date, time(checkout_hour, 0), tzinfo=timezone.utc)
+    if delta_room_cents != 0:
+        if delta_nights > 0:
+            desc = (
+                f"Stay extended (+{delta_nights} night{'s' if delta_nights > 1 else ''}: "
+                f"{old_check_out.isoformat()} to {target_date.isoformat()} @ ₹{inferred_per_night / 100:,.2f}/night)"
+            )
+        else:
+            desc = (
+                f"Stay shortened ({abs(delta_nights)} night{'s' if abs(delta_nights) > 1 else ''}: "
+                f"{target_date.isoformat()} to {old_check_out.isoformat()} @ ₹{inferred_per_night / 100:,.2f}/night credit)"
+            )
+        db.add(
+            BillingFolio(
+                booking_id=booking.id,
+                description=desc,
+                category="ROOM",
+                amount_cents=delta_room_cents,
+            )
+        )
+
+    if late_fee_cents > 0:
+        db.add(
+            BillingFolio(
+                booking_id=booking.id,
+                description=f"Late checkout until {checkout_hour:02d}:00 ({target_date.isoformat()})",
+                category="SERVICE",
+                amount_cents=late_fee_cents,
+            )
+        )
+
+    assigned_staff = await assign_staff_inline(db, ["CONCIERGE", "HOUSEKEEPING"])
+    await db.commit()
+    await cache_invalidate_prefix("room:availability:")
+
+    # Record confirmation in MongoDB service_requests so Live Request Tracker shows the change
+    summary_parts: list[str] = []
+    if delta_nights != 0:
+        summary_parts.append(
+            f"Checkout changed {old_check_out.isoformat()} -> {target_date.isoformat()} "
+            f"({'+' if delta_room_cents > 0 else ''}₹{delta_room_cents / 100:,.2f})"
+        )
+    if late_fee_cents > 0:
+        summary_parts.append(
+            f"Late checkout until {checkout_hour:02d}:00 (+₹{late_fee_cents / 100:,.2f})"
+        )
+    if body.notes.strip():
+        summary_parts.append(body.notes.strip())
+    summary_text = " • ".join(summary_parts) or f"Checkout updated to {target_date.isoformat()}"
+
+    try:
+        mongo = get_mongo_db()
+        await mongo.service_requests.insert_one(
+            {
+                "booking_id": str(booking.id),
+                "guest_id": str(booking.guest_id),
+                "room_number": room.room_number,
+                "category": "LATE_CHECKOUT",
+                "description": summary_text,
+                "status": "DONE",
+                "assigned_staff_id": str(assigned_staff.id) if assigned_staff else None,
+                "assigned_staff_name": assigned_staff.staff_name if assigned_staff else "Concierge Desk",
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+    except Exception as exc:
+        logger.warning("Could not write modify-stay log to MongoDB: %s", exc)
+
+    total_change_cents = delta_room_cents + late_fee_cents
+    await ws_manager.broadcast(
+        f"guest:{booking.id}",
+        {
+            "type": "stay_modified",
+            "booking_id": str(booking.id),
+            "check_out_date": target_date.isoformat(),
+            "delta_cents": total_change_cents,
+        },
+    )
+    await ws_manager.broadcast(
+        "staff:housekeeping",
+        {
+            "type": "room_status_changed",
+            "room_id": str(room.id),
+            "room_number": room.room_number,
+            "status": room.status,
+            "updated_at": now.isoformat(),
+        },
+    )
+
+    return {
+        "booking_id": str(booking.id),
+        "booking_ref": booking.booking_ref,
+        "room_number": room.room_number,
+        "old_check_out_date": old_check_out.isoformat(),
+        "new_check_out_date": target_date.isoformat(),
+        "checkout_hour": checkout_hour,
+        "delta_nights": delta_nights,
+        "delta_room_cents": delta_room_cents,
+        "late_fee_cents": late_fee_cents,
+        "total_change_cents": total_change_cents,
+        "per_night_cents": inferred_per_night,
+        "summary": summary_text,
     }

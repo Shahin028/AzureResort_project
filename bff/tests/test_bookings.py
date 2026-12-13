@@ -4,7 +4,11 @@ import uuid
 from datetime import date, datetime, time, timezone
 from types import SimpleNamespace
 
-from app.routers.bookings import calculate_stay_pricing, check_room_availability
+from app.routers.bookings import (
+    calculate_stay_pricing,
+    check_room_availability,
+    compute_stay_modification,
+)
 
 
 def _dt(d: date, hour: int = 12) -> datetime:
@@ -141,3 +145,26 @@ def test_room_rate_varies_by_member_count():
     assert eff_villa_1 == 1400000
     assert eff_villa_4 == 1400000 + 3 * 200000
     assert tot_villa_4 == eff_villa_4 * 2
+
+
+def test_compute_stay_modification_add_day_change_date_and_late_checkout():
+    # +1 next day at ₹14,000/night
+    target, dn, room_delta, fee, hr = compute_stay_modification(
+        date(2026, 12, 13), date(2026, 12, 15), 1400000, add_days=1
+    )
+    assert target == date(2026, 12, 16)
+    assert dn == 1 and room_delta == 1400000 and fee == 0 and hr == 11
+
+    # Change check-out to earlier date -> negative credit adjustment
+    target2, dn2, room_delta2, fee2, _ = compute_stay_modification(
+        date(2026, 12, 13), date(2026, 12, 16), 450000, new_check_out_date=date(2026, 12, 14)
+    )
+    assert target2 == date(2026, 12, 14)
+    assert dn2 == -2 and room_delta2 == -900000 and fee2 == 0
+
+    # Same-day late checkout until 5:00 PM (+₹2,000)
+    target3, dn3, room_delta3, fee3, hr3 = compute_stay_modification(
+        date(2026, 12, 13), date(2026, 12, 15), 450000, late_checkout_until="17:00"
+    )
+    assert target3 == date(2026, 12, 15)
+    assert dn3 == 0 and room_delta3 == 0 and fee3 == 200000 and hr3 == 17

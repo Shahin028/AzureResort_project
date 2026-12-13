@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { COLORS, sharedStyles } from "../../shared/theme";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { COLORS, SERIF_FONT, formatMoney, sharedStyles } from "../../shared/theme";
 import { SectionHeroCard } from "../../shared/SectionHeroCard";
-import { REPAIR_HERO_IMAGE } from "../../shared/staysCatalog";
+import { REPAIR_HERO_IMAGE, stayOptionForRoomType } from "../../shared/staysCatalog";
 import { MfeProps } from "../../shared/types";
 
 interface ServiceRequestItem {
@@ -16,26 +16,45 @@ interface ServiceRequestItem {
   createdAt: string;
 }
 
-interface ChatMsg {
-  id: string;
-  sender: string;
-  message: string;
-  createdAt: string;
-}
-
 const CATEGORIES = [
   { key: "TOWELS", label: "Extra Towels" },
   { key: "PILLOWS", label: "Pillows" },
   { key: "AC_REPAIR", label: "AC Repair" },
-  { key: "LATE_CHECKOUT", label: "Late Checkout" },
+  { key: "LATE_CHECKOUT", label: "Extend / Late Checkout" },
   { key: "MAINTENANCE", label: "Maintenance" },
 ];
+
+type LateCheckoutSlot = "11:00" | "14:00" | "17:00";
+
+const LATE_SLOTS: { key: LateCheckoutSlot; label: string; feeCents: number }[] = [
+  { key: "11:00", label: "11:00 AM (Standard)", feeCents: 0 },
+  { key: "14:00", label: "2:00 PM (+₹1,000)", feeCents: 100000 },
+  { key: "17:00", label: "5:00 PM (+₹2,000)", feeCents: 200000 },
+];
+
+function shiftIsoDate(isoDate: string, days: number): string {
+  const parts = isoDate.slice(0, 10).split("-").map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
+  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days));
+  return d.toISOString().slice(0, 10);
+}
+
+function diffDaysIso(fromIso: string, toIso: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromIso) || !/^\d{4}-\d{2}-\d{2}$/.test(toIso)) {
+    return null;
+  }
+  const a = Date.parse(`${fromIso}T00:00:00Z`);
+  const b = Date.parse(`${toIso}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.round((b - a) / 86400000);
+}
 
 export function ServiceConciergeMfe({
   apiBaseUrl,
   accessToken,
   graphqlRequest,
   stay,
+  refreshStay,
   lastWsEvent,
   isStaffMode,
   onNotify,
@@ -43,38 +62,39 @@ export function ServiceConciergeMfe({
   const [category, setCategory] = useState("TOWELS");
   const [description, setDescription] = useState("");
   const [requests, setRequests] = useState<ServiceRequestItem[]>([]);
-  const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([]);
-  const [chatInput, setChatInput] = useState("");
-  const [chatBusy, setChatBusy] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const QUICK_PROMPTS = [
-    "Rooms & INR rates",
-    "What food is on the menu?",
-    "Pool, games & spa info",
-    "Hotel address & +91 contact",
-    "Check-in, key & my bill",
-  ];
+  const currentCheckInDate = useMemo(
+    () => (stay?.etaAt ? stay.etaAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
+    [stay?.etaAt],
+  );
+  const currentCheckOutDate = useMemo(
+    () => (stay?.checkOutAt ? stay.checkOutAt.slice(0, 10) : shiftIsoDate(currentCheckInDate, 2)),
+    [stay?.checkOutAt, currentCheckInDate],
+  );
+
+  const [targetCheckOutDate, setTargetCheckOutDate] = useState(currentCheckOutDate);
+  const [lateSlot, setLateSlot] = useState<LateCheckoutSlot>("11:00");
+  const [modifyBusy, setModifyBusy] = useState(false);
+
+  useEffect(() => {
+    setTargetCheckOutDate(currentCheckOutDate);
+  }, [currentCheckOutDate]);
 
   const loadData = useCallback(async () => {
     if (!stay) return;
     try {
       const data = await graphqlRequest<{
         serviceRequests: ServiceRequestItem[];
-        chatHistory: ChatMsg[];
       }>(
         `query($bookingId: UUID!) {
           serviceRequests(bookingId: $bookingId) {
             id bookingId roomNumber category description status assignedStaffName createdAt
           }
-          chatHistory(bookingId: $bookingId) {
-            id sender message createdAt
-          }
         }`,
         { bookingId: stay.bookingId },
       );
       setRequests(data.serviceRequests);
-      setChatMsgs(data.chatHistory);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed loading service requests", "error");
     }
@@ -86,10 +106,45 @@ export function ServiceConciergeMfe({
 
   useEffect(() => {
     if (!lastWsEvent) return;
-    if (["service_requested", "service_status"].includes(lastWsEvent.type)) {
+    if (["service_requested", "service_status", "stay_modified"].includes(lastWsEvent.type)) {
       void loadData();
+      if (lastWsEvent.type === "stay_modified") {
+        void refreshStay();
+      }
     }
-  }, [lastWsEvent, loadData]);
+  }, [lastWsEvent, loadData, refreshStay]);
+
+  // Infer current nightly rate from ROOM folio lines or tier default for accurate live bill preview
+  const estimatedPerNightCents = useMemo(() => {
+    if (!stay) return 450000;
+    const origNights = Math.max(1, diffDaysIso(currentCheckInDate, currentCheckOutDate) || 1);
+    const roomSum = stay.folioItems
+      .filter((f) => f.category === "ROOM")
+      .reduce((acc, f) => acc + f.amountCents, 0);
+    if (roomSum > 0) return Math.round(roomSum / origNights);
+    const tier = stayOptionForRoomType(stay.room.roomType);
+    return tier.pricePerNightInr * 100;
+  }, [stay, currentCheckInDate, currentCheckOutDate]);
+
+  const stayPreview = useMemo(() => {
+    const cleanTarget = targetCheckOutDate.trim();
+    const minCheckout = shiftIsoDate(currentCheckInDate, 1);
+    const deltaNights = diffDaysIso(currentCheckOutDate, cleanTarget);
+    const validDate =
+      deltaNights !== null && (diffDaysIso(currentCheckInDate, cleanTarget) ?? 0) >= 1;
+    const deltaRoomCents = validDate && deltaNights !== null ? deltaNights * estimatedPerNightCents : 0;
+    const slotObj = LATE_SLOTS.find((s) => s.key === lateSlot) || LATE_SLOTS[0];
+    const totalDeltaCents = deltaRoomCents + slotObj.feeCents;
+    return {
+      minCheckout,
+      deltaNights: deltaNights ?? 0,
+      validDate,
+      deltaRoomCents,
+      lateFeeCents: slotObj.feeCents,
+      totalDeltaCents,
+      hasChange: (deltaNights ?? 0) !== 0 || slotObj.feeCents > 0,
+    };
+  }, [targetCheckOutDate, currentCheckInDate, currentCheckOutDate, estimatedPerNightCents, lateSlot]);
 
   const submitRequest = async () => {
     if (!stay) return;
@@ -120,6 +175,39 @@ export function ServiceConciergeMfe({
     }
   };
 
+  const submitStayModification = async () => {
+    if (!stay || !stayPreview.validDate || !stayPreview.hasChange) return;
+    setModifyBusy(true);
+    try {
+      const res = await fetch(`${apiBaseUrl}/api/bookings/${stay.bookingId}/modify-stay`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          new_check_out_date: targetCheckOutDate.trim(),
+          late_checkout_until: lateSlot,
+          notes: description.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.detail || "Could not update stay checkout");
+      }
+      setDescription("");
+      await Promise.all([refreshStay(), loadData()]);
+      onNotify(
+        `Stay updated to ${data.new_check_out_date} (${data.total_change_cents >= 0 ? "+" : "−"}${formatMoney(Math.abs(data.total_change_cents))} on folio).`,
+        "success",
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Stay modification failed", "error");
+    } finally {
+      setModifyBusy(false);
+    }
+  };
+
   const updateStatus = async (requestId: string, status: string) => {
     try {
       await graphqlRequest(
@@ -135,315 +223,346 @@ export function ServiceConciergeMfe({
     }
   };
 
-  const sendChat = async (overrideMsg?: string) => {
-    const msg = (overrideMsg ?? chatInput).trim();
-    if (!msg || chatBusy) return;
-    if (!overrideMsg) setChatInput("");
-    const historySnapshot = chatMsgs.slice(-8).map((m) => ({
-      sender: m.sender,
-      message: m.message,
-    }));
-    setChatMsgs((prev) => [
-      ...prev,
-      { id: `local-${Date.now()}`, sender: "GUEST", message: msg, createdAt: new Date().toISOString() },
-    ]);
-    setChatBusy(true);
-    try {
-      const res = await fetch(`${apiBaseUrl}/api/concierge/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        body: JSON.stringify({
-          booking_id: stay?.bookingId || "",
-          guest_id: stay?.guest?.id || "",
-          room_number: stay?.room?.roomNumber || "",
-          message: msg,
-          history: historySnapshot,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setChatMsgs((prev) => [
-          ...prev,
-          {
-            id: `agent-${Date.now()}`,
-            sender: "CONCIERGE_AGENT",
-            message: data.reply || "Handled by Azure & Oak AI Concierge.",
-            createdAt: new Date().toISOString(),
-          },
-        ]);
-      } else {
-        setChatMsgs((prev) => [
-          ...prev,
-          {
-            id: `info-${Date.now()}`,
-            sender: "CONCIERGE_AGENT",
-            message: "Azure & Oak AI Concierge is temporarily busy. Please try again shortly.",
-            createdAt: new Date().toISOString(),
-          },
-        ]);
-      }
-    } catch {
-      setChatMsgs((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          sender: "CONCIERGE_AGENT",
-          message: "Could not reach the concierge chatbot right now; please try again.",
-          createdAt: new Date().toISOString(),
-        },
-      ]);
-    } finally {
-      setChatBusy(false);
-    }
-  };
-
   const statusColors = (st: string) => {
     if (st === "DONE") return { bg: COLORS.greenSoft, fg: COLORS.green };
     if (st === "IN_PROGRESS" || st === "ASSIGNED") return { bg: COLORS.tealSoft, fg: COLORS.teal };
     return { bg: COLORS.amberSoft, fg: COLORS.amber };
   };
 
+  if (!stay) {
+    return (
+      <ScrollView style={sharedStyles.screen} contentContainerStyle={sharedStyles.content}>
+        <SectionHeroCard
+          image={REPAIR_HERO_IMAGE}
+          eyebrow="24-HOUR HOME STAY CONCIERGE"
+          title="Room Care & Stay Extensions"
+          subtitle="Request towels, repairs, or extend your checkout date once a stay is active."
+        />
+        <View style={sharedStyles.card}>
+          <Text style={sharedStyles.subheading}>Reserve a Room First</Text>
+          <Text style={sharedStyles.muted}>
+            Book a room from the Explore tab to unlock room service dispatch and stay date modifications. You can also tap the AI Chatbot button on the right to ask about rooms, menu, games, or +91 contacts anytime!
+          </Text>
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView style={sharedStyles.screen} contentContainerStyle={sharedStyles.content}>
       <SectionHeroCard
         image={REPAIR_HERO_IMAGE}
         eyebrow="24-HOUR HOME STAY CONCIERGE"
-        title="Azure & Oak AI & Room Care"
-        subtitle="Ask anything about rooms, INR tariffs, dining, pool & games, contact info, or request room care."
+        title="Room Care, Towels & Checkout Extensions"
+        subtitle="Request linens, maintenance, or add extra days / late checkout with automatic bill updates."
       />
 
-      {/* Gemini AI Resort Chatbot (available before and during stay) */}
+      {/* Create Service Request OR Modify Checkout Dates & Bill */}
       <View style={sharedStyles.card}>
-        <View style={sharedStyles.rowBetween}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={sharedStyles.eyebrow}>RESORT AI HELP DESK</Text>
-            <Text style={sharedStyles.subheading}>Azure & Oak Chatbot</Text>
-          </View>
-          <View style={[sharedStyles.badge, { backgroundColor: COLORS.tealSoft }]}>
-            <Text style={[sharedStyles.badgeText, { color: COLORS.teal }]}>Gemini AI</Text>
-          </View>
-        </View>
-        <Text style={sharedStyles.muted}>
-          Ask about available rooms, INR tariffs, dining menu, games & spa slots, +91 contact info, digital key, or your bill.
-        </Text>
+        <Text style={sharedStyles.subheading}>Select Request Type</Text>
         <View style={sharedStyles.rowWrap}>
-          {QUICK_PROMPTS.map((qp) => (
+          {CATEGORIES.map((c) => (
             <Pressable
-              key={qp}
-              disabled={chatBusy}
-              onPress={() => void sendChat(qp)}
+              key={c.key}
+              onPress={() => setCategory(c.key)}
               style={[
                 sharedStyles.badge,
                 {
-                  backgroundColor: COLORS.surfaceSoft,
+                  paddingVertical: 7,
+                  paddingHorizontal: 12,
+                  backgroundColor: category === c.key ? COLORS.navy : COLORS.bg,
                   borderWidth: 1,
                   borderColor: COLORS.border,
-                  paddingVertical: 6,
-                  paddingHorizontal: 11,
                 },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: "600", color: COLORS.navy }}>{qp}</Text>
+              <Text
+                style={[
+                  sharedStyles.badgeText,
+                  { color: category === c.key ? "#FFF" : COLORS.text },
+                ]}
+              >
+                {c.label}
+              </Text>
             </Pressable>
           ))}
         </View>
 
-        <View style={[sharedStyles.softPanel, { gap: 8 }]}>
-          {chatMsgs.length === 0 && (
-            <View
-              style={{
-                alignSelf: "flex-start",
-                backgroundColor: COLORS.tealSoft,
-                padding: 11,
-                borderRadius: 12,
-                maxWidth: "90%",
-              }}
-            >
-              <Text style={{ color: COLORS.navy, fontSize: 13, lineHeight: 19 }}>
-                Namaste! I&apos;m the Azure & Oak AI Concierge. Ask me anything about our 20 residences (₹4,500–₹14,000/night), live room availability, coastal dining, pool & game slots, Kovalam +91 contact info, or your stay!
-              </Text>
+        {category === "LATE_CHECKOUT" ? (
+          <View style={{ gap: 12 }}>
+            <View style={sharedStyles.softPanel}>
+              <Text style={sharedStyles.eyebrow}>MODIFY CHECK-OUT DATE & FOLIO</Text>
+              <View style={sharedStyles.rowBetween}>
+                <Text style={sharedStyles.muted}>Current Stay</Text>
+                <Text style={{ fontWeight: "700", color: COLORS.navy }}>
+                  {currentCheckInDate} to {currentCheckOutDate}
+                </Text>
+              </View>
+              <View style={sharedStyles.rowBetween}>
+                <Text style={sharedStyles.muted}>Room Rate</Text>
+                <Text style={{ fontWeight: "600", color: COLORS.teal }}>
+                  {formatMoney(estimatedPerNightCents)} / night
+                </Text>
+              </View>
             </View>
-          )}
-          {chatMsgs.map((m) => (
-            <View
-              key={m.id}
-              style={{
-                alignSelf: m.sender === "GUEST" ? "flex-end" : "flex-start",
-                backgroundColor: m.sender === "GUEST" ? COLORS.navy : COLORS.tealSoft,
-                padding: 11,
-                borderRadius: 12,
-                maxWidth: "88%",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 10,
-                  fontWeight: "700",
-                  color: m.sender === "GUEST" ? "#B8CBE0" : COLORS.teal,
-                  marginBottom: 3,
-                }}
-              >
-                {m.sender === "GUEST" ? "YOU" : "AZURE & OAK AI"}
-              </Text>
-              <Text
-                style={{
-                  color: m.sender === "GUEST" ? "#FFF" : COLORS.navy,
-                  fontSize: 13,
-                  lineHeight: 19,
-                }}
-              >
-                {m.message}
-              </Text>
-            </View>
-          ))}
-          {chatBusy && (
-            <View
-              style={{
-                alignSelf: "flex-start",
-                backgroundColor: COLORS.tealSoft,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                borderRadius: 12,
-              }}
-            >
-              <Text style={{ color: COLORS.teal, fontSize: 12, fontWeight: "600" }}>
-                Thinking...
-              </Text>
-            </View>
-          )}
-        </View>
 
-        <View style={sharedStyles.rowBetween}>
-          <TextInput
-            value={chatInput}
-            onChangeText={setChatInput}
-            onSubmitEditing={() => void sendChat()}
-            returnKeyType="send"
-            placeholder="Ask about rooms, food, timings, contact, bill..."
-            placeholderTextColor={COLORS.muted}
-            style={[sharedStyles.input, { flex: 1 }]}
-          />
-          <Pressable
-            disabled={chatBusy || !chatInput.trim()}
-            onPress={() => void sendChat()}
-            style={[sharedStyles.btnTeal, { opacity: chatBusy || !chatInput.trim() ? 0.55 : 1 }]}
-          >
-            <Text style={sharedStyles.btnTextLight}>{chatBusy ? "..." : "Send"}</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {stay ? (
-        <>
-          {/* Create Request */}
-          <View style={sharedStyles.card}>
-            <Text style={sharedStyles.subheading}>Request Room Service or Maintenance</Text>
+            <Text style={sharedStyles.eyebrow}>QUICK EXTEND OR SHIFT CHECK-OUT DATE</Text>
             <View style={sharedStyles.rowWrap}>
-              {CATEGORIES.map((c) => (
+              <Pressable
+                onPress={() => setTargetCheckOutDate(shiftIsoDate(currentCheckOutDate, 1))}
+                style={[
+                  sharedStyles.badge,
+                  {
+                    paddingVertical: 7,
+                    paddingHorizontal: 12,
+                    backgroundColor:
+                      targetCheckOutDate === shiftIsoDate(currentCheckOutDate, 1)
+                        ? COLORS.teal
+                        : COLORS.surfaceSoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "700",
+                    color:
+                      targetCheckOutDate === shiftIsoDate(currentCheckOutDate, 1)
+                        ? "#FFFFFF"
+                        : COLORS.navy,
+                  }}
+                >
+                  +1 Next Day ({shiftIsoDate(currentCheckOutDate, 1)})
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setTargetCheckOutDate(shiftIsoDate(currentCheckOutDate, 2))}
+                style={[
+                  sharedStyles.badge,
+                  {
+                    paddingVertical: 7,
+                    paddingHorizontal: 12,
+                    backgroundColor:
+                      targetCheckOutDate === shiftIsoDate(currentCheckOutDate, 2)
+                        ? COLORS.teal
+                        : COLORS.surfaceSoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "700",
+                    color:
+                      targetCheckOutDate === shiftIsoDate(currentCheckOutDate, 2)
+                        ? "#FFFFFF"
+                        : COLORS.navy,
+                  }}
+                >
+                  +2 Days ({shiftIsoDate(currentCheckOutDate, 2)})
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={sharedStyles.rowBetween}>
+              <Pressable
+                onPress={() => {
+                  const candidate = shiftIsoDate(targetCheckOutDate, -1);
+                  if ((diffDaysIso(currentCheckInDate, candidate) ?? 0) >= 1) {
+                    setTargetCheckOutDate(candidate);
+                  }
+                }}
+                style={sharedStyles.btnOutline}
+              >
+                <Text style={sharedStyles.btnTextDark}>−1 Day</Text>
+              </Pressable>
+              <TextInput
+                value={targetCheckOutDate}
+                onChangeText={setTargetCheckOutDate}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={COLORS.muted}
+                style={[sharedStyles.input, { flex: 1, textAlign: "center", fontWeight: "700" }]}
+              />
+              <Pressable
+                onPress={() => setTargetCheckOutDate(shiftIsoDate(targetCheckOutDate, 1))}
+                style={sharedStyles.btnOutline}
+              >
+                <Text style={sharedStyles.btnTextDark}>+1 Day</Text>
+              </Pressable>
+            </View>
+
+            <Text style={sharedStyles.eyebrow}>CHECKOUT TIME ON {targetCheckOutDate}</Text>
+            <View style={sharedStyles.rowWrap}>
+              {LATE_SLOTS.map((slot) => (
                 <Pressable
-                  key={c.key}
-                  onPress={() => setCategory(c.key)}
+                  key={slot.key}
+                  onPress={() => setLateSlot(slot.key)}
                   style={[
                     sharedStyles.badge,
                     {
                       paddingVertical: 7,
-                      paddingHorizontal: 12,
-                      backgroundColor: category === c.key ? COLORS.navy : COLORS.bg,
+                      paddingHorizontal: 11,
+                      backgroundColor: lateSlot === slot.key ? COLORS.navy : COLORS.bg,
                       borderWidth: 1,
-                      borderColor: COLORS.border,
+                      borderColor: lateSlot === slot.key ? COLORS.navy : COLORS.border,
                     },
                   ]}
                 >
                   <Text
-                    style={[
-                      sharedStyles.badgeText,
-                      { color: category === c.key ? "#FFF" : COLORS.text },
-                    ]}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "700",
+                      color: lateSlot === slot.key ? "#FFFFFF" : COLORS.navy,
+                    }}
                   >
-                    {c.label}
+                    {slot.label}
                   </Text>
                 </Pressable>
               ))}
             </View>
+
+            <View style={sharedStyles.softPanel}>
+              <Text style={sharedStyles.eyebrow}>BILL & FOLIO PREVIEW</Text>
+              {!stayPreview.validDate ? (
+                <Text style={{ fontSize: 12, color: COLORS.red, fontWeight: "600" }}>
+                  Enter a valid YYYY-MM-DD check-out date on or after {stayPreview.minCheckout}.
+                </Text>
+              ) : (
+                <>
+                  <View style={sharedStyles.rowBetween}>
+                    <Text style={sharedStyles.muted}>
+                      Date Change ({stayPreview.deltaNights >= 0 ? `+${stayPreview.deltaNights}` : stayPreview.deltaNights} night{Math.abs(stayPreview.deltaNights) === 1 ? "" : "s"})
+                    </Text>
+                    <Text style={{ fontWeight: "700", color: COLORS.navy }}>
+                      {stayPreview.deltaRoomCents >= 0 ? "+" : "−"}
+                      {formatMoney(Math.abs(stayPreview.deltaRoomCents))}
+                    </Text>
+                  </View>
+                  {stayPreview.lateFeeCents > 0 && (
+                    <View style={sharedStyles.rowBetween}>
+                      <Text style={sharedStyles.muted}>Late Checkout Fee ({lateSlot})</Text>
+                      <Text style={{ fontWeight: "700", color: COLORS.navy }}>
+                        +{formatMoney(stayPreview.lateFeeCents)}
+                      </Text>
+                    </View>
+                  )}
+                  <View
+                    style={[
+                      sharedStyles.rowBetween,
+                      { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 8, marginTop: 2 },
+                    ]}
+                  >
+                    <Text style={sharedStyles.subheading}>Updated Folio Total</Text>
+                    <Text style={{ fontFamily: SERIF_FONT, fontSize: 19, fontWeight: "700", color: COLORS.navy }}>
+                      {formatMoney(Math.max(0, stay.folioTotalCents + stayPreview.totalDeltaCents))}
+                    </Text>
+                  </View>
+                </>
+              )}
+            </View>
+
+            <TextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Optional note (e.g. flight rescheduled to next evening)..."
+              placeholderTextColor={COLORS.muted}
+              style={sharedStyles.input}
+            />
+
+            <Pressable
+              disabled={modifyBusy || !stayPreview.validDate || !stayPreview.hasChange}
+              onPress={() => void submitStayModification()}
+              style={[
+                sharedStyles.btnTeal,
+                {
+                  flexDirection: "row",
+                  gap: 8,
+                  opacity: !modifyBusy && stayPreview.validDate && stayPreview.hasChange ? 1 : 0.5,
+                },
+              ]}
+            >
+              {modifyBusy && <ActivityIndicator size="small" color="#FFFFFF" />}
+              <Text style={sharedStyles.btnTextLight}>
+                {modifyBusy
+                  ? "Updating Stay & Folio..."
+                  : stayPreview.hasChange
+                    ? `Confirm Update (${stayPreview.totalDeltaCents >= 0 ? "+" : "−"}${formatMoney(Math.abs(stayPreview.totalDeltaCents))})`
+                    : "Choose +1 Day, New Date, or Late Slot"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
             <TextInput
               value={description}
               onChangeText={setDescription}
               placeholder="Optional details (e.g. Room AC making noise, need 2 bath towels)..."
+              placeholderTextColor={COLORS.muted}
               style={sharedStyles.input}
             />
             <Pressable disabled={busy} onPress={() => void submitRequest()} style={sharedStyles.btnPrimary}>
               <Text style={sharedStyles.btnTextLight}>Submit Request</Text>
             </Pressable>
-          </View>
+          </>
+        )}
+      </View>
 
-          {/* Live Service Requests */}
-          <View style={sharedStyles.card}>
-            <View style={sharedStyles.rowBetween}>
-              <Text style={sharedStyles.subheading}>Live Request Tracker ({requests.length})</Text>
-              <Pressable onPress={() => void loadData()}>
-                <Text style={{ color: COLORS.teal, fontWeight: "700" }}>Refresh</Text>
-              </Pressable>
-            </View>
-            {requests.length === 0 ? (
-              <Text style={sharedStyles.muted}>No active requests for this room.</Text>
-            ) : (
-              requests.map((req) => {
-                const c = statusColors(req.status);
-                return (
-                  <View
-                    key={req.id}
-                    style={{
-                      padding: 12,
-                      borderRadius: 10,
-                      backgroundColor: COLORS.bg,
-                      gap: 6,
-                    }}
-                  >
-                    <View style={sharedStyles.rowBetween}>
-                      <Text style={{ fontWeight: "700", color: COLORS.navy }}>
-                        {req.category} • Room {req.roomNumber}
-                      </Text>
-                      <View style={[sharedStyles.badge, { backgroundColor: c.bg }]}>
-                        <Text style={[sharedStyles.badgeText, { color: c.fg }]}>{req.status}</Text>
-                      </View>
-                    </View>
-                    <Text style={{ color: COLORS.text, fontSize: 13 }}>{req.description}</Text>
-                    {req.assignedStaffName && (
-                      <Text style={sharedStyles.muted}>Assigned: {req.assignedStaffName}</Text>
-                    )}
-                    {isStaffMode && req.status !== "DONE" && (
-                      <View style={sharedStyles.rowWrap}>
-                        <Pressable
-                          onPress={() => void updateStatus(req.id, "IN_PROGRESS")}
-                          style={sharedStyles.btnOutline}
-                        >
-                          <Text style={sharedStyles.btnTextDark}>In Progress</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => void updateStatus(req.id, "DONE")}
-                          style={sharedStyles.btnTeal}
-                        >
-                          <Text style={sharedStyles.btnTextLight}>Mark Done ✓</Text>
-                        </Pressable>
-                      </View>
-                    )}
-                  </View>
-                );
-              })
-            )}
-          </View>
-        </>
-      ) : (
-        <View style={sharedStyles.card}>
-          <Text style={sharedStyles.eyebrow}>ROOM CARE & MAINTENANCE</Text>
-          <Text style={sharedStyles.muted}>
-            Once you reserve a room in Explore, you can also dispatch towels, pillows, AC repair, and late checkout requests directly from here.
-          </Text>
+      {/* Live Service Requests */}
+      <View style={sharedStyles.card}>
+        <View style={sharedStyles.rowBetween}>
+          <Text style={sharedStyles.subheading}>Live Request Tracker ({requests.length})</Text>
+          <Pressable onPress={() => void loadData()}>
+            <Text style={{ color: COLORS.teal, fontWeight: "700" }}>Refresh</Text>
+          </Pressable>
         </View>
-      )}
+        {requests.length === 0 ? (
+          <Text style={sharedStyles.muted}>No active requests for this room.</Text>
+        ) : (
+          requests.map((req) => {
+            const c = statusColors(req.status);
+            return (
+              <View
+                key={req.id}
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  backgroundColor: COLORS.bg,
+                  gap: 6,
+                }}
+              >
+                <View style={sharedStyles.rowBetween}>
+                  <Text style={{ fontWeight: "700", color: COLORS.navy }}>
+                    {req.category} • Room {req.roomNumber}
+                  </Text>
+                  <View style={[sharedStyles.badge, { backgroundColor: c.bg }]}>
+                    <Text style={[sharedStyles.badgeText, { color: c.fg }]}>{req.status}</Text>
+                  </View>
+                </View>
+                <Text style={{ color: COLORS.text, fontSize: 13 }}>{req.description}</Text>
+                {req.assignedStaffName && (
+                  <Text style={sharedStyles.muted}>Assigned: {req.assignedStaffName}</Text>
+                )}
+                {isStaffMode && req.status !== "DONE" && (
+                  <View style={sharedStyles.rowWrap}>
+                    <Pressable
+                      onPress={() => void updateStatus(req.id, "IN_PROGRESS")}
+                      style={sharedStyles.btnOutline}
+                    >
+                      <Text style={sharedStyles.btnTextDark}>In Progress</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void updateStatus(req.id, "DONE")}
+                      style={sharedStyles.btnTeal}
+                    >
+                      <Text style={sharedStyles.btnTextLight}>Mark Done ✓</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            );
+          })
+        )}
+      </View>
     </ScrollView>
   );
 }
